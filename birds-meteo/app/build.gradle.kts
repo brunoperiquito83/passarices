@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
     namespace = "pt.birds.meteo"
     compileSdk = 35
-    defaultConfig { applicationId = "pt.birds.meteo"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "0.8-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "pt.birds.meteo"; minSdk = 26; targetSdk = 35; versionCode = 9; versionName = "0.9-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
