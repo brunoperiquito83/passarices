@@ -53,6 +53,28 @@ class MeteoState(private val ctx:Context):ViewModel(){
         val key=extraKey(p,"astro",date);if(extraJobs[key]?.isActive==true)return
         extraJobs[key]=viewModelScope.launch{extras=extras+(key to (repo.read(key)?:Packet("",0)));val result=repo.fetch(key,astronomicalUrl(p,date,zone),false,1440,{r->val o=JSONObject(r);!o.optBoolean("error")&&o.optJSONObject("properties")?.optJSONObject("data")?.optJSONArray("moondata")!=null});extras=extras+(key to result)}
     }
+    fun loadIpmaAlternative(p:Place){
+        val key=extraKey(p,"ipma_alt")
+        if(extraJobs[key]?.isActive==true)return
+        extraJobs[key]=viewModelScope.launch{
+            extras=extras+(key to (repo.read(key)?:Packet("",0)))
+            val cities=repo.fetch("ipma_city_catalog",IPMA_CITIES,false,10080,{r->JSONObject(r).optJSONArray("data")?.length()?.let{it>0}==true})
+            val city=runCatching{nearestIpmaCity(p,cities.raw)}.getOrNull()
+            if(city==null){extras=extras+(key to Packet("",0,"Sem localidade IPMA confirmada até 80 km"));return@launch}
+            val packet=repo.fetch("ipma_daily_${city.id}",ipmaDailyUrl(city.id),false,180,{r->val o=JSONObject(r);o.optJSONArray("data")?.length()?.let{it>0}==true})
+            val json=packet.obj()?.put("city",city.name)?.put("distance",city.distance)
+            extras=extras+(key to Packet(json?.toString().orEmpty(),packet.saved,packet.error))
+        }
+    }
+    fun loadRecentClimate(p:Place,month:YearMonth){
+        val key=extraKey(p,"climate_recent",month.atDay(1))
+        if(extraJobs[key]?.isActive==true)return
+        extraJobs[key]=viewModelScope.launch{
+            extras=extras+(key to (repo.read(key)?:Packet("",0)))
+            val packet=repo.fetch(key,recentClimateUrl(p,month),false,1440,{r->JSONObject(r).optJSONObject("daily").times().size==month.lengthOfMonth()})
+            extras=extras+(key to packet)
+        }
+    }
     fun loadClimate(p:Place){
         val key=extraKey(p,"climate");if(extraJobs[key]?.isActive==true)return
         extraJobs[key]=viewModelScope.launch{extras=extras+(key to (repo.read(key)?:Packet("",0)));val result=repo.fetch(key,climateUrl(p),false,525600,{r->JSONObject(r).optJSONObject("daily").times().size==10958});extras=extras+(key to result)}
