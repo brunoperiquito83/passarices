@@ -26,6 +26,44 @@ class LiveSourcesTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
+    @Test fun alternateIpmaForecast() = runBlocking {
+        val repo=Repo(InstrumentationRegistry.getInstrumentation().targetContext)
+        val p=repo.places().first()
+        val raw=repo.request(IPMA_CITIES)
+        val city=nearestIpmaCity(p,raw)
+        assertNotNull("No IPMA city within coverage",city)
+        val forecast=org.json.JSONObject(repo.request(ipmaDailyUrl(city!!.id)))
+        val rows=forecast.optJSONArray("data")
+        assertTrue("IPMA daily data missing",rows!=null&&rows.length()>0)
+        val today=java.time.LocalDate.now(java.time.ZoneId.of("Europe/Lisbon"))
+        assertTrue("IPMA forecast not current",(0 until rows!!.length()).any{i->
+            val row=rows.getJSONObject(i)
+            runCatching{!java.time.LocalDate.parse(row.optString("forecastDate")).isBefore(today)&&row.number("tMin")!=null&&row.number("tMax")!=null}.getOrDefault(false)
+        })
+    }
+
+    @Test fun recentClimateMonth() = runBlocking {
+        val repo=Repo(InstrumentationRegistry.getInstrumentation().targetContext)
+        val p=repo.places().first()
+        val month=java.time.YearMonth.now(java.time.ZoneId.of("Europe/Lisbon")).minusMonths(2)
+        val daily=org.json.JSONObject(repo.request(recentClimateUrl(p,month))).optJSONObject("daily")
+        val expected=(1..month.lengthOfMonth()).map{month.atDay(it).toString()}
+        assertEquals(expected,daily.times())
+        assertTrue(expected.indices.all{i->daily.at("temperature_2m_mean",i)!=null&&daily.at("precipitation_sum",i)?.let{it>=0}==true})
+    }
+
+    @Test fun satelliteAndLightningImages() = runBlocking {
+        val p=Repo(InstrumentationRegistry.getInstrumentation().targetContext).places().first()
+        for(lightning in listOf(false,true)){
+            val interval=if(lightning)300L else 600L
+            val time=java.time.Instant.ofEpochSecond((java.time.Instant.now().epochSecond-1800L)/interval*interval)
+            val bitmap=fetchSatelliteImage(satelliteUrl(p,lightning,time))
+            assertEquals(640,bitmap.width)
+            assertEquals(512,bitmap.height)
+            bitmap.recycle()
+        }
+    }
+
     @Test fun sharedLiveSources() = runBlocking {
         val repo = Repo(InstrumentationRegistry.getInstrumentation().targetContext)
         val checks = listOf(
