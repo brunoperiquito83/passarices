@@ -100,12 +100,32 @@ import kotlin.math.*
 @Composable internal fun ClimateSection(p:Place,s:MeteoState){
     Section("Climatologia · 1991–2020"){
         Text("Normais mensais calculadas a partir da reanálise ERA5, não de uma estação local. Consulta pesada, efetuada apenas a pedido.",color=subtle,fontSize=12.sp)
-        Button(onClick={s.loadClimate(p)}){Text("Consultar normais climatológicas")}
+        val zone=runCatching{ZoneId.of(s.data[p.id]?.weather?.obj()?.optString("timezone").orEmpty())}.getOrDefault(ZoneId.of("Europe/Lisbon"))
+        val recent=YearMonth.now(zone).minusMonths(2)
+        Button(onClick={s.loadClimate(p);s.loadRecentClimate(p,recent)}){Text("Consultar normais e anomalias")}
+        Text("Comparação do último mês completo com margem para disponibilidade ERA5: $recent.",color=subtle,fontSize=11.sp)
         val packet=s.extras[s.extraKey(p,"climate")]
         if(packet!=null){Source(packet,"ERA5 / Open-Meteo",525600)
             val normals=remember(packet){val d=packet.obj()?.optJSONObject("daily");val rows=d.times().mapIndexedNotNull{i,raw->runCatching{LocalDate.parse(raw)}.getOrNull()?.let{ClimateDay(it,d.at("temperature_2m_mean",i),d.at("precipitation_sum",i))}};climateNormals(rows)}
             if(normals.isEmpty())Text("Sem série completa de 30 anos; não são calculadas normais parciais.")
             else normals.forEach{n->Line(Month.of(n.month).getDisplayName(java.time.format.TextStyle.FULL,Locale.forLanguageTag("pt-PT")),"${formatValue(n.temp,"°C")} · ${formatValue(n.rain,"mm")}")}
+            val recentPacket=s.extras[s.extraKey(p,"climate_recent",recent.atDay(1))]
+            if(recentPacket!=null){
+                Source(recentPacket,"ERA5 · mês $recent",1440)
+                val days=recentPacket.obj()?.optJSONObject("daily")
+                val expected=(1..recent.lengthOfMonth()).map{recent.atDay(it).toString()}
+                val temps=expected.indices.mapNotNull{days.at("temperature_2m_mean",it)}
+                val rains=expected.indices.mapNotNull{days.at("precipitation_sum",it)}
+                val normal=normals.firstOrNull{it.month==recent.monthValue}
+                if(days.times()==expected&&temps.size==expected.size&&rains.size==expected.size&&rains.all{it>=0}&&normal!=null){
+                    val avg=temps.average();val total=rains.sum()
+                    Line("Temperatura média",formatValue(avg,"°C"))
+                    Line("Desvio da normal",formatValue(avg-normal.temp,"°C"))
+                    Line("Precipitação mensal",formatValue(total,"mm"))
+                    Line("Desvio da normal",formatValue(total-normal.rain,"mm"))
+                    if(normal.rain>0)Line("Precipitação face à normal",formatValue(total/normal.rain*100,"%"))
+                }else Text("Anomalia indisponível: mês ou normal incompletos.")
+            }
             Text("Temperatura média mensal e média dos totais mensais de precipitação. Só meses com 30 anos completos.",fontSize=11.sp,color=subtle)
         }
     }
