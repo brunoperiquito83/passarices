@@ -2,7 +2,20 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
     namespace = "pt.birds.meteo"
     compileSdk = 35
-    defaultConfig { applicationId = "pt.birds.meteo"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "0.8-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "pt.birds.meteo"; minSdk = 26; targetSdk = 35; versionCode = 9; versionName = "0.9-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    val signingPath = System.getenv("BIRDS_KEYSTORE_PATH")
+    val signingPassword = System.getenv("BIRDS_STORE_PASSWORD")
+    val signingAlias = System.getenv("BIRDS_KEY_ALIAS")
+    val keyPasswordValue = System.getenv("BIRDS_KEY_PASSWORD")
+    if (listOf(signingPath, signingPassword, signingAlias, keyPasswordValue).all { !it.isNullOrBlank() }) {
+        signingConfigs.create("birdsRelease") {
+            storeFile = file(requireNotNull(signingPath))
+            storePassword = signingPassword
+            keyAlias = signingAlias
+            keyPassword = keyPasswordValue
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("birdsRelease")
+    }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

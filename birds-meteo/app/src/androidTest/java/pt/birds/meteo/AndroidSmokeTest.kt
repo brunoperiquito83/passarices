@@ -28,6 +28,18 @@ class AndroidSmokeTest {
         rule.onNodeWithText("Atualizar todas", useUnmergedTree = true).assertExists()
     }
 
+    @Test fun chooseLocationFromDropdown(){
+        rule.mainClock.autoAdvance=false
+        rule.onNodeWithTag("location-dropdown").performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithTag("location-option-1").assertExists().performClick()
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onNodeWithTag("location-dropdown").assertTextContains("Carnaxide")
+        rule.onNodeWithText("Mapas",useUnmergedTree=true).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Mapas · Carnaxide",useUnmergedTree=true).assertExists()
+    }
+
     @Test fun actualAndroidJsonPreservesNullAndZero() {
         val json = JSONObject("""{"zero":0,"missing":null,"values":[0,null,2],"time":["2026-11-26T10:00","2026-11-26T11:00","2026-11-26T12:00"]}""")
         assertEquals(0.0, json.number("zero")!!, 0.0)

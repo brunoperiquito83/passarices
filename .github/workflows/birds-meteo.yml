@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: birds-meteo-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -17,8 +20,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Prepare preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          MANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          test -x "$MANAGER"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$MANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          "$MANAGER" --sdk_root="$SDK" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+          test -f "$SDK/platforms/android-35/android.jar"
+          test -x "$SDK/build-tools/35.0.0/apksigner"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -48,13 +63,46 @@ jobs:
           APK=birds-meteo/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           mkdir -p output
-          cp "$APK" output/Birds_Meteo_v0.8_RC_debug.apk
-          (cd output && sha256sum Birds_Meteo_v0.8_RC_debug.apk > SHA256SUMS.txt)
+          cp "$APK" output/Birds_Meteo_v0.9_RC_debug.apk
+          (cd output && sha256sum Birds_Meteo_v0.9_RC_debug.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Birds_Meteo_v0.8_RC_debug
+          name: Birds_Meteo_v0.9_RC_debug
           path: output/
           if-no-files-found: error
+      - name: Build stable signed release if configured
+        if: github.event_name == 'push' && github.ref == 'refs/heads/birds-meteo'
+        working-directory: birds-meteo
+        env:
+          BIRDS_KEYSTORE_B64: ${{ secrets.BIRDS_KEYSTORE_B64 }}
+          BIRDS_STORE_PASSWORD: ${{ secrets.BIRDS_STORE_PASSWORD }}
+          BIRDS_KEY_ALIAS: ${{ secrets.BIRDS_KEY_ALIAS }}
+          BIRDS_KEY_PASSWORD: ${{ secrets.BIRDS_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BIRDS_KEYSTORE_B64" || -z "$BIRDS_STORE_PASSWORD" || -z "$BIRDS_KEY_ALIAS" || -z "$BIRDS_KEY_PASSWORD" ]]; then
+            echo "Release signing not configured; no release APK produced."
+            exit 0
+          fi
+          KEY="$(mktemp "$RUNNER_TEMP/birds-key-XXXXXX")"
+          trap 'rm -f "$KEY"' EXIT
+          chmod 600 "$KEY"
+          printf '%s' "$BIRDS_KEYSTORE_B64" | base64 --decode > "$KEY"
+          export BIRDS_KEYSTORE_PATH="$KEY"
+          unset BIRDS_KEYSTORE_B64
+          gradle --no-daemon :app:assembleRelease :app:lintRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          mkdir -p ../release-output
+          cp "$APK" ../release-output/Birds_Meteo_v0.9_RC_release.apk
+          (cd ../release-output && sha256sum Birds_Meteo_v0.9_RC_release.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/birds-meteo'
+        with:
+          name: Birds_Meteo_v0.9_RC_release
+          path: release-output/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
