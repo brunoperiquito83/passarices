@@ -67,7 +67,7 @@ internal fun satelliteUrl(p:Place,lightning:Boolean,time:Instant):String{
     val layer=if(lightning)"mtg_fd:li_afa" else "mtg_fd:ir105_hrfi"
     return "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.1.1&request=GetMap&layers=$layer&styles=&srs=EPSG:4326&bbox=$bbox&width=640&height=512&format=image/png&transparent=TRUE&time=$time"
 }
-private suspend fun fetchSatelliteImage(url:String):Bitmap=withContext(Dispatchers.IO){
+internal suspend fun fetchSatelliteImage(url:String):Bitmap=withContext(Dispatchers.IO){
     val c=URL(url).openConnection() as HttpsURLConnection
     try{
         c.connectTimeout=15000;c.readTimeout=25000;c.setRequestProperty("User-Agent","BirdsMeteo/0.9")
