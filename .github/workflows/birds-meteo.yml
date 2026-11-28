@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: birds-meteo-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -60,13 +63,46 @@ jobs:
           APK=birds-meteo/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           mkdir -p output
-          cp "$APK" output/Birds_Meteo_v0.8_RC_debug.apk
-          (cd output && sha256sum Birds_Meteo_v0.8_RC_debug.apk > SHA256SUMS.txt)
+          cp "$APK" output/Birds_Meteo_v0.9_RC_debug.apk
+          (cd output && sha256sum Birds_Meteo_v0.9_RC_debug.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Birds_Meteo_v0.8_RC_debug
+          name: Birds_Meteo_v0.9_RC_debug
           path: output/
           if-no-files-found: error
+      - name: Build stable signed release if configured
+        if: github.event_name == 'push' && github.ref == 'refs/heads/birds-meteo'
+        working-directory: birds-meteo
+        env:
+          BIRDS_KEYSTORE_B64: ${{ secrets.BIRDS_KEYSTORE_B64 }}
+          BIRDS_STORE_PASSWORD: ${{ secrets.BIRDS_STORE_PASSWORD }}
+          BIRDS_KEY_ALIAS: ${{ secrets.BIRDS_KEY_ALIAS }}
+          BIRDS_KEY_PASSWORD: ${{ secrets.BIRDS_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BIRDS_KEYSTORE_B64" || -z "$BIRDS_STORE_PASSWORD" || -z "$BIRDS_KEY_ALIAS" || -z "$BIRDS_KEY_PASSWORD" ]]; then
+            echo "Release signing not configured; no release APK produced."
+            exit 0
+          fi
+          KEY="$(mktemp "$RUNNER_TEMP/birds-key-XXXXXX")"
+          trap 'rm -f "$KEY"' EXIT
+          chmod 600 "$KEY"
+          printf '%s' "$BIRDS_KEYSTORE_B64" | base64 --decode > "$KEY"
+          export BIRDS_KEYSTORE_PATH="$KEY"
+          unset BIRDS_KEYSTORE_B64
+          gradle --no-daemon :app:assembleRelease :app:lintRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          mkdir -p ../release-output
+          cp "$APK" ../release-output/Birds_Meteo_v0.9_RC_release.apk
+          (cd ../release-output && sha256sum Birds_Meteo_v0.9_RC_release.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/birds-meteo'
+        with:
+          name: Birds_Meteo_v0.9_RC_release
+          path: release-output/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
