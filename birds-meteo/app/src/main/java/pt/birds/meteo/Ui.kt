@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.launch
@@ -71,8 +72,8 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
 @Composable private fun LocationDropdown(list:List<Place>,count:Int,selected:Int,onSelect:(Int)->Unit){
     var expanded by remember{mutableStateOf(false)}
     ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it},modifier=Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp)){
-        OutlinedTextField(value=list.getOrNull(selected)?.let{if(it.gps) "GPS · ${it.name}" else it.name}?:"GPS · Localização atual",onValueChange={},readOnly=true,singleLine=true,label={Text("Localidade")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
-        ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){repeat(count){i->val p=list.getOrNull(i);DropdownMenuItem(text={Column{Text(if(p==null||p.gps)"GPS · Localização atual" else p.name);if(p!=null&&!p.gps)Text(p.reference,fontSize=11.sp,color=subtle)}},onClick={expanded=false;onSelect(i)})}}
+        OutlinedTextField(value=list.getOrNull(selected)?.let{if(it.gps) "GPS · ${it.name}" else it.name}?:"GPS · Localização atual",onValueChange={},readOnly=true,singleLine=true,label={Text("Localidade")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth().testTag("location-dropdown"))
+        ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){repeat(count){i->val p=list.getOrNull(i);DropdownMenuItem(modifier=Modifier.testTag("location-option-$i"),text={Column{Text(if(p==null||p.gps)"GPS · Localização atual" else p.name);if(p!=null&&!p.gps)Text(p.reference,fontSize=11.sp,color=subtle)}},onClick={expanded=false;onSelect(i)})}}
     }
 }
 @Composable internal fun Section(title:String,content:@Composable ColumnScope.()->Unit){if(title in LocalHiddenCards.current)return;Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text(title.uppercase(pt),fontSize=12.sp,color=accent,fontWeight=FontWeight.Bold);content()}}}
