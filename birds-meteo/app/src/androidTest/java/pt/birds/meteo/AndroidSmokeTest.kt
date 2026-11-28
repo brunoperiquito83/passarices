@@ -34,7 +34,7 @@ class AndroidSmokeTest {
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithTag("location-option-1").assertExists().performClick()
         rule.mainClock.advanceTimeBy(1500)
-        rule.onNodeWithText("Centro Cívico",useUnmergedTree=true).assertExists()
+        rule.onNodeWithTag("location-dropdown").assertTextContains("Carnaxide")
         rule.onNodeWithText("Mapas",useUnmergedTree=true).performClick()
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithText("Mapas · Carnaxide",useUnmergedTree=true).assertExists()
