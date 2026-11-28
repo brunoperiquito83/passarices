@@ -31,7 +31,7 @@ internal val accent:Color @Composable get()=MaterialTheme.colorScheme.primary
 internal val subtle:Color @Composable get()=MaterialTheme.colorScheme.onSurfaceVariant
 private val LocalHiddenCards=compositionLocalOf<Set<String>>{emptySet()}
 private val LocalLightWeather=compositionLocalOf{false}
-private val cardTitles=listOf("Observações reais · IPMA","Risco de incêndio rural · IPMA","Sismicidade · últimos 30 dias","Previsão de caudal fluvial","Previsão a cada 15 minutos","Sol e Lua","Astronomia avançada","Atividade geomagnética · global","Climatologia · 1991–2020","Qualidade do ar e pólen","Histórico meteorológico","Meteorologia marítima","Previsão alternativa · IPMA","Marés oficiais") + WeatherSpec.fields.map{it.group}.distinct()
+private val cardTitles=listOf("Observações reais · IPMA","Risco de incêndio rural · IPMA","Sismicidade · últimos 30 dias","Hidrologia · caudal fluvial","Previsão a cada 15 minutos","Sol e Lua","Astronomia avançada","Atividade geomagnética · global","Climatologia · 1991–2020","Qualidade do ar e pólen","Histórico meteorológico","Meteorologia marítima","Previsão alternativa · IPMA","Marés oficiais") + WeatherSpec.fields.map{it.group}.distinct()
 
 private val pt=Locale.forLanguageTag("pt-PT")
 private val clock=DateTimeFormatter.ofPattern("dd/MM HH:mm",pt)
