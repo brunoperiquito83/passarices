@@ -1,0 +1,55 @@
+name: SmallTV upstream preflight
+on:
+  push:
+    branches: [birds-clock-ci-preflight]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Fetch pinned public sources
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 --branch v3.15.3 https://github.com/giovi321/smalltv-mod.git upstream
+          git clone --depth 1 --branch v7.4.3 https://github.com/bblanchon/ArduinoJson.git ArduinoJson
+          git clone --depth 1 --branch v1.6.9 https://github.com/moononournation/Arduino_GFX.git Arduino_GFX
+          test "$(git -C upstream rev-parse HEAD)" = 3028c281ce149895389aec617093f0b9bc61002f
+          test "$(git -C ArduinoJson rev-parse HEAD)" = 77771d3c07668e01d8f52acb03910c1110bb373f
+          test "$(git -C Arduino_GFX rev-parse HEAD)" = c2e39350ff09c3720702bd3f050cb581fa45a8e9
+      - name: Build original native engine and validate public example packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export SMALLTV_ARDUINOJSON_INCLUDE="$PWD/ArduinoJson/src"
+          export SMALLTV_GFX_INCLUDE="$PWD/Arduino_GFX/src"
+          export SMALLTV_THEME_MAX_LAYERS=32
+          cd upstream
+          python3 - <<'PY'
+          import sys, pathlib, json
+          sys.path.insert(0, 'tools')
+          import theme_native
+          print("Compiled executable:", theme_native.executable())
+          packages = sorted(pathlib.Path("examples/themes").glob("*.stheme"))
+          assert len(packages) == 4, packages
+          for p in packages:
+              print(p, json.dumps(theme_native.validate_package(p)))
+          print("PUBLIC EXAMPLES VALIDATED:", len(packages))
+          PY
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download and verify published binaries
+        shell: bash
+        run: |
+          set -euxo pipefail
+          base=https://github.com/giovi321/smalltv-mod/releases/download/v3.15.3
+          curl --fail --location --retry 2 "$base/smalltv-mod-loader.bin" -o smalltv-mod-loader.bin
+          curl --fail --location --retry 2 "$base/smalltv-mod-firmware.bin" -o smalltv-mod-firmware.bin
+          printf '%s\n' 'cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923  smalltv-mod-loader.bin' 'd7ef235bf47013972375b26e5866a06f2e70a4eb66ae35484646c859e2e1d89d  smalltv-mod-firmware.bin' | sha256sum --check
+          test "$(stat -c %s smalltv-mod-loader.bin)" = 315920
+          test "$(stat -c %s smalltv-mod-firmware.bin)" = 962224
