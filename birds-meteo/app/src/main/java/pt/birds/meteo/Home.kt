@@ -25,18 +25,18 @@ import kotlin.math.*
 internal data class Scene(val number:Int,val base:Color,val glass:Color,val glow:Color,val focus:Float)
 private fun scene(n:Int,b:Long,g:Long,a:Long,x:Float=0f)=Scene(n,Color(b),Color(g),Color(a),x)
 internal val scenes=mapOf(
- "dragao" to scene(1,0xFF020E28,0xFF073F92,0xFF007BFF),
- "cristal" to scene(2,0xFF061907,0xFF21512A,0xFF50AB11),
+ "dragao" to scene(1,0xFF020E28,0xFF073F92,0xFF007BFF,-.36f),
+ "cristal" to scene(2,0xFF061907,0xFF21512A,0xFF50AB11,-1f),
  "camara" to scene(3,0xFF050F26,0xFF1E4278,0xFF1677E9),
- "gulbenkian" to scene(4,0xFF181307,0xFF614924,0xFFCF942D,.35f),
+ "gulbenkian" to scene(4,0xFF181307,0xFF614924,0xFFCF942D,-1f),
  "ponte" to scene(5,0xFF180F14,0xFF67371F,0xFFFF7922),
  "ribeira" to scene(6,0xFF020D24,0xFF103C79,0xFF1178FF),
- "clerigos" to scene(7,0xFF1C0E09,0xFF70381C,0xFFEF7419,-.45f),
+ "clerigos" to scene(7,0xFF1C0E09,0xFF70381C,0xFFEF7419,1f),
  "arrabida" to scene(22,0xFF001822,0xFF005169,0xFF00B8CF,.35f),
  "palmela" to scene(23,0xFF160824,0xFF4A225D,0xFFA024D9),
  "padrao" to scene(26,0xFF1C1108,0xFF644228,0xFFEC8D18),
  "belem" to scene(27,0xFF001929,0xFF0B4B64,0xFF00B0CD,-1f),
- "nacoes" to scene(29,0xFF100721,0xFF39205F,0xFF9324F4,.65f)
+ "nacoes" to scene(29,0xFF100721,0xFF39205F,0xFF9324F4,-1f)
 )
 private val white=Color.White
 private val mist=Color(0xFFDCEBFF)
@@ -105,12 +105,12 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
  }
 }
 
-@Composable internal fun SceneNav(id:String,tab:Int,change:(Int)->Unit){
+@Composable internal fun SceneNav(id:String,tab:Int,preview:Boolean=false,change:(Int)->Unit){
  val s=scenes.getValue(id)
  Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(lerp(s.base,s.glass,.32f),s.base))).padding(horizontal=5.dp,vertical=5.dp)){
     for((i,label) in listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções")){
         val active=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7,8,9,10))
-        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable{change(i)},contentAlignment=Alignment.Center){
+        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).then(if(preview)Modifier else Modifier.testTag("nav-$i").clickable{change(i)}),contentAlignment=Alignment.Center){
             Column(Modifier.fillMaxWidth().then(if(active)Modifier.background(Brush.verticalGradient(listOf(s.glow.copy(alpha=.85f),s.glass))) else Modifier).padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Symbol(label,Modifier.size(22.dp))
                 Text(label,color=white,fontSize=11.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Medium)
@@ -125,7 +125,7 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
  val shape=RoundedCornerShape(21.dp)
  Column(modifier.clip(shape).background(Brush.linearGradient(listOf(lerp(s.glass,white,.1f).copy(alpha=.86f),lerp(s.base,s.glass,.43f).copy(alpha=.94f))))
     .border(1.dp,Brush.linearGradient(listOf(white.copy(alpha=.32f),s.glow.copy(alpha=.31f),white.copy(alpha=.13f))),shape)
-    .padding(horizontal=13.dp,vertical=11.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
+    .padding(horizontal=10.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
 }
 @Composable private fun Label(t:String)=Text(t,color=white,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
 @Composable private fun degrees(t:Double?)=displayTemperature(t).replace(" °C","°").replace(" °F","°F")
@@ -155,11 +155,19 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
  }
  CompositionLocalProvider(localScene provides s,LocalContentColor provides white){
  Box(Modifier.fillMaxSize().background(s.base).testTag("scene-${s.number}")){
-    Box(Modifier.fillMaxWidth().height(370.dp)){
-        if(photo!=null)Image(photo,null,Modifier.fillMaxSize().testTag("photo-$id"),contentScale=ContentScale.Crop,alignment=BiasAlignment(s.focus,0f))
-        Box(Modifier.fillMaxSize().background(s.glow.copy(alpha=.21f)).background(sky)
-            .background(Brush.horizontalGradient(listOf(s.base.copy(alpha=.93f),s.base.copy(alpha=.55f),Color.Transparent)))
-            .background(Brush.verticalGradient(0f to s.base.copy(alpha=.73f),.28f to Color.Transparent,.59f to s.base.copy(alpha=.13f),1f to s.base)))
+    Box(Modifier.fillMaxWidth().height(306.dp)){
+        val vertical=id=="camara"||id=="padrao"
+        val frame=if(vertical)Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(.65f) else Modifier.fillMaxSize()
+        if(photo!=null)Image(photo,null,frame.testTag("photo-$id"),contentScale=ContentScale.Crop,alignment=BiasAlignment(s.focus,if(vertical)-1f else .3f))
+        val tint=when(id){
+            "dragao","ribeira","camara"->Color(0x60004DFD)
+            "ponte","clerigos","padrao"->Color(0x55F47814)
+            "palmela","nacoes"->Color(0x55870EB9)
+            else->s.glow.copy(alpha=.18f)
+        }
+        Box(Modifier.fillMaxSize().background(tint).background(sky)
+            .background(Brush.horizontalGradient(0f to s.base.copy(alpha=.97f),.35f to s.base.copy(alpha=if(vertical)1f else .65f),.64f to s.base.copy(alpha=.11f),1f to Color.Transparent))
+            .background(Brush.verticalGradient(0f to s.base.copy(alpha=.73f),.31f to Color.Transparent,.67f to s.base.copy(alpha=.02f),1f to s.base)))
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=13.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Column(Modifier.fillMaxWidth().padding(horizontal=5.dp)){
@@ -185,14 +193,14 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
                 IconButton(onClick=options){Symbol("more",Modifier.size(20.dp).semantics{contentDescription="Temas gráficos"})}
             }
             Text(now.format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM",portugal)).replaceFirstChar{it.uppercase()},color=white,fontSize=13.sp)
-            Row(Modifier.fillMaxWidth().heightIn(min=157.dp),verticalAlignment=Alignment.Bottom){
+            Row(Modifier.fillMaxWidth().heightIn(min=145.dp),verticalAlignment=Alignment.Bottom){
                 Column(Modifier.weight(1f)){
                     Text(degrees(c.number("temperature_2m")),fontWeight=FontWeight.Medium,fontSize=66.sp,lineHeight=72.sp,letterSpacing=(-3).sp,color=white)
                     Text(describeWeather(code),fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=white)
-                    Text("Sensação térmica  ${degrees(c.number("apparent_temperature"))}",fontSize=13.sp,color=white)
-                    Text("Máx. ${degrees(day.at("temperature_2m_max",0))}  ·  Mín. ${degrees(day.at("temperature_2m_min",0))}",fontSize=13.sp,color=white)
+                    Text("Sensação térmica  ${degrees(c.number("apparent_temperature"))}",fontSize=13.sp,lineHeight=18.sp,color=white)
+                    Text("Máx. ${degrees(day.at("temperature_2m_max",0))}  ·  Mín. ${degrees(day.at("temperature_2m_min",0))}",fontSize=13.sp,lineHeight=18.sp,color=white)
                 }
-                SkyIcon(code,night,Modifier.fillMaxWidth(.29f).aspectRatio(1f))
+                SkyIcon(code,night,Modifier.offset(y=12.dp).fillMaxWidth(.26f).aspectRatio(1f))
             }
             if(p.gps)TextButton(onClick=locate){Text("Atualizar posição",color=white)}
             if(d?.weather?.error!=null||d?.weather?.saved?.let{expired(it,System.currentTimeMillis(),120)}==true)
@@ -207,7 +215,7 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
                     val n=(h.times().size-hour).coerceIn(0,home.hours)
                     if(n==0)Text("Sem previsão disponível",color=mist)
                     else BoxWithConstraints(Modifier.fillMaxWidth()){
-                        val cell=(maxWidth/5).coerceAtLeast(56.dp)
+                        val cell=(maxWidth/5).coerceAtLeast(52.dp)
                         LazyRow{items(n){step->
                             val j=hour+step
                             val time=h.strAt("time",j).orEmpty()
@@ -218,9 +226,9 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
                                 if(rise!=null&&set!=null)time<rise||time>=set else night
                             }
                             Column(Modifier.width(cell),horizontalAlignment=Alignment.CenterHorizontally){
-                                Text(if(step==0)"Agora" else time.takeLast(5).take(2)+"h",fontSize=13.sp,color=white)
-                                SkyIcon(h.at("weather_code",j)?.toInt(),dark,Modifier.size(36.dp))
-                                Text(degrees(h.at("temperature_2m",j)),fontSize=16.sp,fontWeight=FontWeight.Bold,color=white)
+                                Text(if(step==0)"Agora" else time.takeLast(5).take(2)+"h",fontSize=13.sp,lineHeight=18.sp,color=white)
+                                SkyIcon(h.at("weather_code",j)?.toInt(),dark,Modifier.size(32.dp))
+                                Text(degrees(h.at("temperature_2m",j)),fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,color=white)
                                 val pop=h.at("precipitation_probability",j)
                                 if(pop!=null&&pop>0)Text("${pop.toInt()}%",fontSize=11.sp,color=mist)
                             }
@@ -254,11 +262,11 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
                                 val aq=a?.optJSONObject("hourly").at(if(us)"us_aqi" else "european_aqi",a.hourIndex())
                                 val dir=c.number("wind_direction_10m")?:h.at("wind_direction_10m",hour)
                                 val grade=aq?.let{q->(if(us)listOf(50,100,150,200,300) else listOf(20,40,60,80,100)).count{q>it}}
-                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                                    if(card=="air")Symbol("leaf",Modifier.size(26.dp),when(grade){0,1->Color(0xFFAEF536);2->Color.Yellow;3->Color(0xFFFFA752);null->mist;else->Color(0xFFFF7777)})
-                                    if(card=="wind")Symbol("wind",Modifier.size(26.dp),Color(0xFFBDEFFF))
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                    if(card=="air")Symbol("leaf",Modifier.size(23.dp),when(grade){0,1->Color(0xFFAEF536);2->Color.Yellow;3->Color(0xFFFFA752);null->mist;else->Color(0xFFFF7777)})
+                                    if(card=="wind")Symbol("wind",Modifier.size(23.dp),Color(0xFFBDEFFF))
                                     Column{
-                                        Text(if(card=="sun")"Sol" else homeLabels[card].orEmpty(),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=white)
+                                        Text(if(card=="sun")"Sol" else homeLabels[card].orEmpty(),fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.SemiBold,color=white)
                                         val value=when(card){
                                             "air"->if(grade==null)"—" else (if(us)listOf("Boa","Moderada","Sensíveis em risco","Má","Muito má","Perigosa") else listOf("Boa","Razoável","Moderada","Má","Muito má","Extrema"))[grade]
                                             "wind"->displayValue(c.number("wind_speed_10m")?:h.at("wind_speed_10m",hour),"km/h")
@@ -267,14 +275,14 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
                                             "uv"->displayValue(h.at("uv_index",hour))
                                             else->"↑ "+(day.strAt("sunrise",0)?.takeLast(5)?:"—")
                                         }
-                                        Text(value,fontSize=17.sp,fontWeight=FontWeight.Bold,color=white)
+                                        Text(value,fontSize=17.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,color=white)
                                         val line=when(card){
                                             "air"->"AQI: "+displayValue(aq)
                                             "wind"->mapOf("N" to "Norte","NE" to "Nordeste","E" to "Este","SE" to "Sudeste","S" to "Sul","SO" to "Sudoeste","O" to "Oeste","NO" to "Noroeste")[direction(dir)]?:direction(dir)
                                             "sun"->"↓ "+(day.strAt("sunset",0)?.takeLast(5)?:"—")
                                             else->null
                                         }
-                                        if(line!=null)Text(line,fontSize=12.sp,color=mist)
+                                        if(line!=null)Text(line,fontSize=12.sp,lineHeight=16.sp,color=mist)
                                     }
                                 }
                             }

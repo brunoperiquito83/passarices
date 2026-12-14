@@ -267,10 +267,10 @@ private fun writeThemes(p:android.content.SharedPreferences,v:ThemeOptions){p.ed
         CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides Density(density.density*.60f,1f)){
             Column{
                 Box(Modifier.weight(1f)){LandmarkHome(preview,v.adaptive,bitmap,p,s.data[p.id],s.warnings,listOf(p),1,{},{},false,{},{})}
-                SceneNav(preview,0){}
+                SceneNav(preview,0,preview=true){}
             }
         }
-        Box(Modifier.matchParentSize().clickable{if(v.mode!="random")save(v.copy(active=preview))})
+        Box(Modifier.matchParentSize().clickable{preview=v.active})
     }
  }
  Text("${scenes.getValue(preview).number}. ${landmarkThemes[preview]}",fontWeight=FontWeight.Bold)
