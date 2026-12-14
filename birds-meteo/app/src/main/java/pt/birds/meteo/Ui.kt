@@ -47,7 +47,21 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     val saveHome:(HomeOptions)->Unit={v->home=v;writeHome(prefs,v)}
     var themes by remember{mutableStateOf(readThemes(prefs))}
     val saveThemes:(ThemeOptions)->Unit={v->themes=v;writeThemes(prefs,v)}
-    LaunchedEffect(themes.mode,themes.frequency, themes.allowed, if(themes.frequency=="region")place?.id else null){if(themes.mode=="random"){fun rotate(){val candidates=themes.allowed.filter{it!=themes.active};if(candidates.isNotEmpty())saveThemes(themes.copy(active=candidates.random(),last=System.currentTimeMillis()))};val interval=themes.frequency.toLongOrNull()?.times(3600000L);if(interval==null||System.currentTimeMillis()-themes.last>=interval)rotate();if(interval!=null)while(true){kotlinx.coroutines.delay((interval-(System.currentTimeMillis()-themes.last)).coerceAtLeast(1000L));rotate()}}}
+    LaunchedEffect(themes.mode,themes.frequency,themes.allowed,if(themes.frequency=="region")place?.id else null){
+        if(themes.mode!="random")return@LaunchedEffect
+        fun rotate(){
+            val candidates=themes.allowed.filter{it!=themes.active}
+            saveThemes(themes.copy(active=candidates.randomOrNull()?:themes.allowed.first(),last=System.currentTimeMillis()))
+        }
+        val interval=themes.frequency.toLongOrNull()?.times(3600000L)
+        if(interval==null){rotate();return@LaunchedEffect}
+        if(themes.allowed.size<2)return@LaunchedEffect
+        if(System.currentTimeMillis()-themes.last>=interval)rotate()
+        while(true){
+            kotlinx.coroutines.delay((interval-(System.currentTimeMillis()-themes.last)).coerceIn(1000L,interval))
+            rotate()
+        }
+    }
     val systemDark=isSystemInDarkTheme()
     val light=mode=="light" || ((mode=="system"||mode=="dynamic")&&!systemDark)
     val scheme=when{
@@ -57,7 +71,7 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     }
     LaunchedEffect(count){if(pager.currentPage>=count&&count>0)pager.scrollToPage(count-1)}
     MaterialTheme(colorScheme=scheme){
-        CompositionLocalProvider(LocalLightWeather provides light,LocalHome provides home){
+        CompositionLocalProvider(LocalLightWeather provides light,LocalHome provides home,LocalLandmark provides themes){
         Scaffold(containerColor=bg,modifier=Modifier.safeDrawingPadding(),topBar={Column{Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("BIRDS METEO",fontSize=15.sp,fontWeight=FontWeight.Bold,color=accent,modifier=Modifier.weight(1f));TextButton(onClick={s.refresh(true)}){Text(if(s.updating)"A atualizar" else "Atualizar")}}
                 if(tab in 0..2||tab==5||tab==6) LocationDropdown(list,count,pager.currentPage){i->scope.launch{pager.scrollToPage(i)}}
             }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7,8)),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
@@ -89,7 +103,16 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
 @Composable internal fun Line(label:String,value:String){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){Text(label,color=subtle,fontSize=13.sp,modifier=Modifier.weight(1f));Text(value,fontSize=14.sp,fontWeight=FontWeight.Medium)}}
 @Composable internal fun Source(p:Packet?,name:String,minutes:Long=60){Text("$name · Descarregado: ${stamp(p)}"+(if(p?.saved!=null&&expired(p.saved,System.currentTimeMillis(),minutes)) " · desatualizado" else ""),color=subtle,fontSize=11.sp);p?.error?.let{Text("Falha de atualização: $it",color=Color(0xFFFFCE8A),fontSize=12.sp)}}
 @Composable private fun WeatherPage(p:Place,d:LocalData?,warn:Packet?,s:MeteoState,locate:()->Unit,details:Boolean=false){val w=d?.weather?.obj();val h=w?.optJSONObject("hourly");val day=w?.optJSONObject("daily");val c=w?.optJSONObject("current");val i=w.hourIndex();val a=d?.air?.obj();val ah=a?.optJSONObject("hourly");val ai=a.hourIndex();val code=c.number("weather_code")?.toInt();val gradient=when{LocalLightWeather.current->listOf(Color(0xFFD5ECF7),bg);c.number("is_day")==0.0->listOf(Color(0xFF111C42),bg);code in listOf(61,63,65,80,81,82,95,96,99)->listOf(Color(0xFF435566),bg);else->listOf(Color(0xFF28618A),bg)}
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(gradient)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    val landmark=LocalLandmark.current
+    val palette=when(landmark.active){
+        "dragao"->0xFF145BA0;"cristal"->0xFF376F54;"camara"->0xFF627C94;"gulbenkian"->0xFF486B53;"ponte"->0xFF435B87;"ribeira"->0xFF976345;"clerigos"->0xFF82705E;"arrabida"->0xFF287C85;"palmela"->0xFF8A7651;"padrao"->0xFF527F9B;"belem"->0xFF56858C;else->0xFF356D99
+    }
+    val tint=Color(palette)
+    val themedGradient=if(details)gradient else {
+        val strength=if(landmark.adaptive&&c.number("is_day")==0.0)0.25f else if(landmark.adaptive&&(code?:-1) in 51..99)0.35f else 0.65f
+        listOf(lerp(gradient.first(),tint,strength),bg)
+    }
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(themedGradient)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally){WeatherAtmosphere(code,c.number("is_day")?.let{it==1.0});Text(p.name,fontSize=29.sp,fontWeight=FontWeight.Medium);Text(p.reference,color=subtle,fontSize=13.sp);if(p.gps)TextButton(onClick=locate){Text("Atualizar posição")};Text(formatValue(c.number("temperature_2m"),"°"),fontSize=76.sp,fontWeight=FontWeight.Light);Text(describeWeather(code),fontSize=19.sp);Text("Sensação ${formatValue(c.number("apparent_temperature"),"°")}  ·  Máx ${formatValue(day.at("temperature_2m_max",0),"°")}  ·  Mín ${formatValue(day.at("temperature_2m_min",0),"°")}",fontSize=13.sp);Spacer(Modifier.height(7.dp));Source(d?.weather,"Open-Meteo · modelo, não medição")}
         if(!details){
         val home=LocalHome.current
@@ -241,6 +264,7 @@ private fun writeHome(p:android.content.SharedPreferences,v:HomeOptions){p.edit(
  }
 }
 
+private val LocalLandmark=compositionLocalOf{ThemeOptions()}
 private val landmarkThemes=linkedMapOf("dragao" to "Estádio do Dragão","cristal" to "Jardins do Palácio de Cristal","camara" to "Câmara do Porto","gulbenkian" to "Fundação Gulbenkian","ponte" to "Ponte Luís I","ribeira" to "Ribeira do Porto","clerigos" to "Torre dos Clérigos","arrabida" to "Serra da Arrábida","palmela" to "Castelo de Palmela","padrao" to "Padrão dos Descobrimentos","belem" to "Torre de Belém","nacoes" to "Parque das Nações")
 private data class ThemeOptions(val mode:String="manual",val active:String="dragao",val allowed:Set<String> = landmarkThemes.keys.toSet(),val frequency:String="open",val last:Long=0,val adaptive:Boolean=true)
 private fun readThemes(p:android.content.SharedPreferences)=ThemeOptions(p.getString("landmarkMode","manual")?:"manual",p.getString("landmarkActive","dragao")?.takeIf{it in landmarkThemes}?:"dragao",p.getStringSet("landmarkAllowed",landmarkThemes.keys)?.filter{it in landmarkThemes}?.toSet()?.takeIf{it.isNotEmpty()}?:landmarkThemes.keys.toSet(),p.getString("landmarkFrequency","open")?:"open",p.getLong("landmarkLast",0),p.getBoolean("landmarkAdaptive",true))
@@ -248,7 +272,7 @@ private fun writeThemes(p:android.content.SharedPreferences,v:ThemeOptions){p.ed
 @Composable private fun ThemeSettings(v:ThemeOptions,save:(ThemeOptions)->Unit){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  Text("Temas gráficos",fontSize=26.sp)
- Text("Preferências preparadas; imagens ainda não integradas.",color=subtle)
+ Text("Paletas cromáticas ativas; fotografias ainda não integradas.",color=subtle)
  Section("Modo"){listOf("manual" to "Manual","fixed" to "Fixo","random" to "Aleatório").forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.mode==id,onClick={save(v.copy(mode=id))});Text(label)}}}
  Section("Temas"){landmarkThemes.forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){Text(label,modifier=Modifier.weight(1f));if(v.mode=="random")Switch(checked=id in v.allowed,enabled=id !in v.allowed||v.allowed.size>1,onCheckedChange={val allowed=if(it)v.allowed+id else v.allowed-id;save(v.copy(allowed=allowed,active=if(v.active in allowed)v.active else allowed.first()))})else RadioButton(selected=v.active==id,onClick={save(v.copy(active=id))})}}}
  if(v.mode=="random")Section("Rotação"){listOf("open" to "Ao abrir","region" to "Ao mudar de região","1" to "Cada hora","6" to "Cada 6 horas","12" to "Cada 12 horas","24" to "Diariamente").forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.frequency==id,onClick={save(v.copy(frequency=id,last=0))});Text(label)}}}
