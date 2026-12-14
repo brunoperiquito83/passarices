@@ -85,16 +85,19 @@ class MeteoState(private val ctx:Context):ViewModel(){
     var updating by mutableStateOf(false);private set
     private var backgroundState by mutableStateOf(prefs.getBoolean("background",true))
     val background:Boolean get()=backgroundState
+    var refreshMinutes by mutableStateOf(prefs.getLong("refreshMinutes",30L)); private set
+    var wifiOnly by mutableStateOf(prefs.getBoolean("wifiOnly",false)); private set
+    fun setRefreshPolicy(minutes:Long,wifi:Boolean){refreshMinutes=minutes;wifiOnly=wifi;prefs.edit().putLong("refreshMinutes",minutes).putBoolean("wifiOnly",wifi).apply();repo.background(background,minutes,wifi)}
     private var primaryState by mutableStateOf(prefs.getString("primary",places.firstOrNull()?.id.orEmpty()).orEmpty())
     val primary:String get()=primaryState
     var extras by mutableStateOf<Map<String,Packet>>(emptyMap());private set
     private var refreshJob:Job?=null
     private var gpsJob:Job?=null
     private val extraJobs=mutableMapOf<String,Job>()
-    init {places.forEach{data[it.id]=repo.cached(it)};repo.background(background);refresh(true)}
+    init {places.forEach{data[it.id]=repo.cached(it)};repo.background(background,refreshMinutes,wifiOnly);refresh(true)}
     fun refresh(force:Boolean){if(refreshJob?.isActive==true)return;refreshJob=viewModelScope.launch{updating=true;try{supervisorScope{launch{warnings=repo.warnings(force)};launch{observations=repo.observations(force)};launch{seismic=repo.seismic(force)};launch{kp=repo.geomagnetic(force)};launch{fire=(0..2).map{async{repo.fire(it,force)}}.awaitAll()};all.map{p->launch{val result=repo.refresh(p,force);if(all.any{it==p})data[p.id]=result}}.joinAll()};AlertSettings.notify(ctx,all,repo);WeatherWidget.updateAll(ctx)}finally{updating=false}}}
     fun setGps(p:Place){if(gps?.latitude==p.latitude&&gps?.longitude==p.longitude)return;gpsJob?.cancel();data[p.id]=repo.cached(p);gpsState=p;gpsMessage="";gpsJob=viewModelScope.launch{val v=repo.refresh(p,true);if(gps==p)data[p.id]=v}}
-    fun setBackground(value:Boolean){backgroundState=value;prefs.edit().putBoolean("background",value).apply();repo.background(value)}
+    fun setBackground(value:Boolean){backgroundState=value;prefs.edit().putBoolean("background",value).apply();repo.background(value,refreshMinutes,wifiOnly)}
     fun setPrimary(id:String){primaryState=id;prefs.edit().putString("primary",id).apply();WeatherWidget.updateAll(ctx)}
     fun reset(){places=runCatching{val a=org.json.JSONArray(ctx.assets.open("locations.json").bufferedReader().use{it.readText()});List(a.length()){val o=a.getJSONObject(it);val id=o.getString("id");Place(id,o.getString("name"),o.getString("reference"),o.getDouble("latitude"),o.getDouble("longitude"),WeatherSpec.districts[id].orEmpty())}}.getOrDefault(places);persist()}
     fun move(i:Int,delta:Int){val j=i+delta;if(j !in places.indices)return;val reordered=places.toMutableList();val moved=reordered.removeAt(i);reordered.add(j,moved);places=reordered;persist()}
