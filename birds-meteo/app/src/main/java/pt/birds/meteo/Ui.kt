@@ -45,6 +45,9 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     var hidden by remember{mutableStateOf(prefs.getStringSet("hiddenCards",emptySet())?.toSet()?:emptySet())}
     var home by remember{mutableStateOf(readHome(prefs))}
     val saveHome:(HomeOptions)->Unit={v->home=v;writeHome(prefs,v)}
+    var themes by remember{mutableStateOf(readThemes(prefs))}
+    val saveThemes:(ThemeOptions)->Unit={v->themes=v;writeThemes(prefs,v)}
+    LaunchedEffect(themes.mode,themes.frequency, themes.allowed, if(themes.frequency=="region")place?.id else null){if(themes.mode=="random"){fun rotate(){val candidates=themes.allowed.filter{it!=themes.active};if(candidates.isNotEmpty())saveThemes(themes.copy(active=candidates.random(),last=System.currentTimeMillis()))};val interval=themes.frequency.toLongOrNull()?.times(3600000L);if(interval==null||System.currentTimeMillis()-themes.last>=interval)rotate();if(interval!=null)while(true){kotlinx.coroutines.delay((interval-(System.currentTimeMillis()-themes.last)).coerceAtLeast(1000L));rotate()}}}
     val systemDark=isSystemInDarkTheme()
     val light=mode=="light" || ((mode=="system"||mode=="dynamic")&&!systemDark)
     val scheme=when{
@@ -57,16 +60,17 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
         CompositionLocalProvider(LocalLightWeather provides light,LocalHome provides home){
         Scaffold(containerColor=bg,modifier=Modifier.safeDrawingPadding(),topBar={Column{Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("BIRDS METEO",fontSize=15.sp,fontWeight=FontWeight.Bold,color=accent,modifier=Modifier.weight(1f));TextButton(onClick={s.refresh(true)}){Text(if(s.updating)"A atualizar" else "Atualizar")}}
                 if(tab in 0..2||tab==5||tab==6) LocationDropdown(list,count,pager.currentPage){i->scope.launch{pager.scrollToPage(i)}}
-            }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7)),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
+            }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7,8)),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
             Box(Modifier.fillMaxSize().padding(pad)) { when(tab){
                 0->Column{HorizontalPager(state=pager,modifier=Modifier.weight(1f),key={i->list.getOrNull(i)?.id?:"gps_pending"}){i->val p=list.getOrNull(i);if(p==null){Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("Localização atual",fontSize=24.sp);Text(s.gpsMessage,color=subtle);Button(onClick=locate){Text("Obter localização GPS")}}}else{PullToRefreshBox(isRefreshing=s.updating,onRefresh={s.refresh(true)},modifier=Modifier.fillMaxSize()){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(p,s.data[p.id],s.warnings,s,locate)}}}}}
                 5->if(place!=null)Column{TextButton(onClick={tab=2},modifier=Modifier.align(Alignment.End)){Text("Comparar modelos")};Box(Modifier.weight(1f)){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(place,s.data[place.id],s.warnings,s,locate,details=true)}}}else GpsPending(s,locate)
+                8->ThemeSettings(themes,saveThemes)
                 7->HomeSettings(home,saveHome)
                 6->if(place!=null)AirPage(place,s.data[place.id])else GpsPending(s,locate)
                 1->if(place!=null)MapPage(place,s)else GpsPending(s,locate)
                 2->if(place!=null)ComparePage(list,place,s)else GpsPending(s,locate)
                 3->PlacesPage(s,locate){id->tab=0;scope.launch{pager.scrollToPage(s.all.indexOfFirst{it.id==id}.coerceAtLeast(0))}}
-                4->Column{TextButton(onClick={tab=3},modifier=Modifier.align(Alignment.End)){Text("Gerir localidades")};TextButton(onClick={tab=7},modifier=Modifier.align(Alignment.End)){Text("Personalizar página inicial")};Box(Modifier.weight(1f)){OptionsPage(s,requestNotifications,mode,{mode=it;prefs.edit().putString("theme",it).apply()},hidden,{hidden=it;prefs.edit().putStringSet("hiddenCards",it).apply()})}}
+                4->Column{TextButton(onClick={tab=3},modifier=Modifier.align(Alignment.End)){Text("Gerir localidades")};TextButton(onClick={tab=7},modifier=Modifier.align(Alignment.End)){Text("Personalizar página inicial")};TextButton(onClick={tab=8},modifier=Modifier.align(Alignment.End)){Text("Temas gráficos")};Box(Modifier.weight(1f)){OptionsPage(s,requestNotifications,mode,{mode=it;prefs.edit().putString("theme",it).apply()},hidden,{hidden=it;prefs.edit().putStringSet("hiddenCards",it).apply()})}}
             }}
         }
         }
@@ -234,5 +238,20 @@ private fun writeHome(p:android.content.SharedPreferences,v:HomeOptions){p.edit(
  Section("Previsão horária"){listOf(12,24,48,72).forEach{n->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.hours==n,onClick={save(v.copy(hours=n))});Text("$n horas")}}}
  Section("Previsão diária"){listOf(5,7,10,14,16).forEach{n->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.days==n,onClick={save(v.copy(days=n))});Text("$n dias")}};Text("Limitada aos dados disponíveis na fonte.",color=subtle,fontSize=12.sp)}
  Button(onClick={save(HomeOptions())}){Text("Restaurar configuração inicial")}
+ }
+}
+
+private val landmarkThemes=linkedMapOf("dragao" to "Estádio do Dragão","cristal" to "Jardins do Palácio de Cristal","camara" to "Câmara do Porto","gulbenkian" to "Fundação Gulbenkian","ponte" to "Ponte Luís I","ribeira" to "Ribeira do Porto","clerigos" to "Torre dos Clérigos","arrabida" to "Serra da Arrábida","palmela" to "Castelo de Palmela","padrao" to "Padrão dos Descobrimentos","belem" to "Torre de Belém","nacoes" to "Parque das Nações")
+private data class ThemeOptions(val mode:String="manual",val active:String="dragao",val allowed:Set<String> = landmarkThemes.keys.toSet(),val frequency:String="open",val last:Long=0,val adaptive:Boolean=true)
+private fun readThemes(p:android.content.SharedPreferences)=ThemeOptions(p.getString("landmarkMode","manual")?:"manual",p.getString("landmarkActive","dragao")?.takeIf{it in landmarkThemes}?:"dragao",p.getStringSet("landmarkAllowed",landmarkThemes.keys)?.filter{it in landmarkThemes}?.toSet()?.takeIf{it.isNotEmpty()}?:landmarkThemes.keys.toSet(),p.getString("landmarkFrequency","open")?:"open",p.getLong("landmarkLast",0),p.getBoolean("landmarkAdaptive",true))
+private fun writeThemes(p:android.content.SharedPreferences,v:ThemeOptions){p.edit().putString("landmarkMode",v.mode).putString("landmarkActive",v.active).putStringSet("landmarkAllowed",v.allowed).putString("landmarkFrequency",v.frequency).putLong("landmarkLast",v.last).putBoolean("landmarkAdaptive",v.adaptive).apply()}
+@Composable private fun ThemeSettings(v:ThemeOptions,save:(ThemeOptions)->Unit){
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Text("Temas gráficos",fontSize=26.sp)
+ Text("Preferências preparadas; imagens ainda não integradas.",color=subtle)
+ Section("Modo"){listOf("manual" to "Manual","fixed" to "Fixo","random" to "Aleatório").forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.mode==id,onClick={save(v.copy(mode=id))});Text(label)}}}
+ Section("Temas"){landmarkThemes.forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){Text(label,modifier=Modifier.weight(1f));if(v.mode=="random")Switch(checked=id in v.allowed,enabled=id !in v.allowed||v.allowed.size>1,onCheckedChange={val allowed=if(it)v.allowed+id else v.allowed-id;save(v.copy(allowed=allowed,active=if(v.active in allowed)v.active else allowed.first()))})else RadioButton(selected=v.active==id,onClick={save(v.copy(active=id))})}}}
+ if(v.mode=="random")Section("Rotação"){listOf("open" to "Ao abrir","region" to "Ao mudar de região","1" to "Cada hora","6" to "Cada 6 horas","12" to "Cada 12 horas","24" to "Diariamente").forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.frequency==id,onClick={save(v.copy(frequency=id,last=0))});Text(label)}}}
+ Section("Adaptação visual"){Row(verticalAlignment=Alignment.CenterVertically){Text("Adaptar à hora e meteorologia",modifier=Modifier.weight(1f));Switch(checked=v.adaptive,onCheckedChange={save(v.copy(adaptive=it))})}}
  }
 }
