@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
-internal val LocalPhoto=compositionLocalOf<ImageBitmap?>{null}
+
 internal fun Modifier.photoFrame()=clip(RoundedCornerShape(22.dp))
 @Composable internal fun loadPhoto(id:String):ImageBitmap?{
     val assets=LocalContext.current.assets
@@ -27,25 +27,6 @@ internal fun Modifier.photoFrame()=clip(RoundedCornerShape(22.dp))
         }
     }
     return photo
-}
-@Composable internal fun PhotoLayer(photo:ImageBitmap,modifier:Modifier,code:Int?,hour:Int?,night:Boolean){
-    Image(photo,null,modifier,contentScale=ContentScale.Crop)
-    val hue=when(code?:-1){
-        in 95..99->Color(0xFF49386A)
-        in 71..77,85,86->Color(0xFFB7D7EF)
-        45,48->Color(0xFF97A6AE)
-        in 51..82->Color(0xFF154C70)
-        2,3->Color(0xFF526879)
-        else->Color.Transparent
-    }
-    val sky=when{
-        night->Color(0xFF081C42)
-        hour in listOf(6,7,18,19,20)->Color(0xFFE78342)
-        else->Color.Transparent
-    }
-    val veil=if(LocalLightWeather.current)Color.White else Color(0xFF051327)
-    Box(modifier.background(sky.copy(alpha=sky.alpha*.36f)).background(hue.copy(alpha=hue.alpha*.33f))
-        .background(Brush.verticalGradient(listOf(veil.copy(alpha=.28f),veil.copy(alpha=.74f),veil.copy(alpha=.61f),veil.copy(alpha=.88f)))))
 }
 internal val alertTypes=linkedMapOf("hot" to "Calor","cold" to "Frio","wind" to "Vento forte","uv" to "UV elevado","storm" to "Trovoada","summary" to "Resumo diário")
 fun quietHour(hour:Int,start:Int,end:Int)=if(start<=end)hour in start until end else hour>=start||hour<end
