@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
     namespace = "pt.birds.meteo"
     compileSdk = 35
-    defaultConfig { applicationId = "pt.birds.meteo"; minSdk = 26; targetSdk = 35; versionCode = 10; versionName = "0.10-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "pt.birds.meteo"; minSdk = 26; targetSdk = 35; versionCode = 11; versionName = "0.11-rc1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     val signingPath = System.getenv("BIRDS_KEYSTORE_PATH")
     val signingPassword = System.getenv("BIRDS_STORE_PASSWORD")
     val signingAlias = System.getenv("BIRDS_KEY_ALIAS")
