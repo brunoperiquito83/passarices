@@ -1,3 +1,16 @@
+# v0.9-rc1
+- v0.8 RC: compilação, lint, assinatura debug e cinco testes instrumentados aprovados na execução GitHub Actions 6; utilizador confirmou funcionamento no Xiaomi 15 em 28/11/2026 (sem relatório detalhado por função).
+- Localidades: lista suspensa nos separadores Tempo, Mapas e Comparar; mantém GPS e gesto horizontal. GPS sem posição não abre dados de outra localidade.
+- Aparência persistente: sistema, claro, escuro e cores dinâmicas Android 12+; visibilidade dos cartões meteorológicos opcionais, sem ocultar avisos oficiais nem previsão principal.
+- Previsão independente IPMA: localidade de referência até 80 km, distância e fonte explícitas, temperaturas e probabilidade de chuva diárias; não substitui dados horários do Open-Meteo.
+- Meteosat MTG: imagens infravermelhas e atividade ótica de raios EUMETView WMS, a pedido, indicação do instante solicitado (não confirmado) e falhas. Fontes documentadas; entrega depende de resposta válida no Android.
+- Anomalias ERA5: mês completo de há dois meses comparado com a normal 1991–2020, rejeitando séries incompletas.
+- Marés: acesso ao Instituto Hidrográfico/Marinha; API de previsões astronómicas não verificada. Integração numérica oficial permanece pendente; nível médio do mar não equivale a maré oficial.
+- Assinatura release: suporte condicional a quatro segredos GitHub, sem chaves no repositório. Ainda sem chave de distribuição configurada; assinatura debug pode variar entre servidores.
+- Quatro novos testes instrumentados (dropdown, IPMA alternativo, ERA5 recente e imagens EUMETView); nove testes totais previstos. A v0.9 só será validada quando o pipeline passar. Os cinco testes anteriores não demonstram todas as funções.
+- Fontes: https://api.ipma.pt/ ; https://view.eumetsat.int/productviewer/productDetails/mtg_fd:ir105_hrfi ; https://view.eumetsat.int/productviewer/productDetails/mtg_fd:li_afa ; https://doi.org/10.71683/025cff21-2c00-4f61-8cf7-01dcbfa9ed6f ; https://open-meteo.com/en/docs/historical-weather-api .
+- Compilação de validação em birds-meteo-validation (PR #1). Não alterar main.
+
 # v0.8-rc1
 - Revisão de cache, pesquisa e GPS; cinco testes instrumentados criados; pipeline Android com emulador e fontes reais; 58 verificações Kotlin passaram. Sem compilação ou execução Android.
 
