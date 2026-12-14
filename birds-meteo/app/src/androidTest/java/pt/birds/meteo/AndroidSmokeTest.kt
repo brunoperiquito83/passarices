@@ -19,13 +19,18 @@ class AndroidSmokeTest {
     @Test fun launchAndNavigate() {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("BIRDS METEO", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Locais", useUnmergedTree = true).performClick()
+        rule.onNodeWithText("Opções", useUnmergedTree = true).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Gerir localidades", useUnmergedTree = true).performClick()
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithText("Localidades", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Vale de Touros", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Opções", useUnmergedTree = true).performClick()
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithText("Atualizar todas", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Ar", useUnmergedTree = true).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Poluentes e pólen", ignoreCase = true, useUnmergedTree = true).assertExists()
     }
 
     @Test fun chooseLocationFromDropdown(){
