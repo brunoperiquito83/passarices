@@ -20,13 +20,13 @@ internal val LocalPhoto=compositionLocalOf<ImageBitmap?>{null}
 internal fun Modifier.photoFrame()=clip(RoundedCornerShape(22.dp))
 @Composable internal fun loadPhoto(id:String):ImageBitmap?{
     val assets=LocalContext.current.assets
-    return key(id){
-        produceState<ImageBitmap?>(null,id){
-            value=withContext(Dispatchers.IO){
-                runCatching{assets.open("photos/$id.webp").use{BitmapFactory.decodeStream(it)?.asImageBitmap()}}.getOrNull()
-            }
-        }.value
+    var photo by remember(id){mutableStateOf<ImageBitmap?>(null)}
+    LaunchedEffect(id){
+        photo=withContext(Dispatchers.IO){
+            runCatching{assets.open("photos/$id.webp").use{BitmapFactory.decodeStream(it)?.asImageBitmap()}}.getOrNull()
+        }
     }
+    return photo
 }
 @Composable internal fun PhotoLayer(photo:ImageBitmap,modifier:Modifier,code:Int?,hour:Int?,night:Boolean){
     Image(photo,null,modifier,contentScale=ContentScale.Crop)

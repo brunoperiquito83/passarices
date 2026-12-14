@@ -93,10 +93,10 @@ class WeatherWidget:AppWidgetProvider(){
             val repo=Repo(c);val places=repo.places();val primary=c.getSharedPreferences("options",Context.MODE_PRIVATE).getString("primary",null)
             val config=c.getSharedPreferences("widgets",0)
             for(id in ids){
-            val p=widgetPlace(places,config.getString("place$id",null),primary)?:continue
-            val packet=repo.cached(p).weather;val o=packet?.obj();val cur=o?.optJSONObject("current");val day=o?.optJSONObject("daily")
-            val stale=packet==null||expired(packet.saved,System.currentTimeMillis(),60)
-            val v=RemoteViews(c.packageName,R.layout.weather_widget)
+                val p=widgetPlace(places,config.getString("place$id",null),primary)?:continue
+                val packet=repo.cached(p).weather;val o=packet?.obj();val cur=o?.optJSONObject("current");val day=o?.optJSONObject("daily")
+                val stale=packet==null||expired(packet.saved,System.currentTimeMillis(),60)
+                val v=RemoteViews(c.packageName,R.layout.weather_widget)
                 v.setTextViewText(R.id.widget_place,p.name)
                 val f=c.getSharedPreferences("appearance",0).getBoolean("fahrenheit",false)
                 fun degrees(t:Double?)=if(f)formatValue(t?.let{it*1.8+32},"°F") else formatValue(t,"°C")
