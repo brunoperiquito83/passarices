@@ -17,7 +17,7 @@ class AndroidSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun launchAndNavigate() {
-        rule.mainClock.autoAdvance = false
+        rule.mainClock.autoAdvance = true
         rule.onNodeWithText("BIRDS METEO", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Opções", useUnmergedTree = true).performClick()
         rule.mainClock.advanceTimeBy(1000)
