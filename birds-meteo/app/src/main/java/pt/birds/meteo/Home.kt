@@ -41,7 +41,7 @@ internal val scenes=mapOf(
 private val white=Color.White
 private val mist=Color(0xFFDCEBFF)
 private val portugal=Locale.forLanguageTag("pt-PT")
-private val localScene=compositionLocalOf{scenes.getValue("dragao")}
+internal val localScene=compositionLocalOf{scenes.getValue("dragao")}
 
 @Composable private fun Symbol(kind:String,modifier:Modifier,color:Color=white){
  Canvas(modifier){
@@ -70,7 +70,7 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
  }
 }
 
-@Composable private fun SkyIcon(code:Int?,night:Boolean,modifier:Modifier){
+@Composable internal fun SkyIcon(code:Int?,night:Boolean,modifier:Modifier){
  if(code==null){Box(modifier,contentAlignment=Alignment.Center){Text("—",color=mist)};return}
  Canvas(modifier.semantics{contentDescription=describeWeather(code)}){
     val k=size.minDimension/100f
@@ -120,7 +120,7 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
  }
 }
 
-@Composable private fun Glass(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
+@Composable internal fun Glass(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
  val s=localScene.current
  val shape=RoundedCornerShape(21.dp)
  Column(modifier.clip(shape).background(Brush.linearGradient(listOf(lerp(s.glass,white,.1f).copy(alpha=.86f),lerp(s.base,s.glass,.43f).copy(alpha=.94f))))
@@ -144,54 +144,12 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
  val hour=w.hourIndex().coerceAtLeast(0)
  val home=LocalHome.current
  val cards=home.order.filterNot{it in home.hidden}
- val sky=when{
-    !adaptive->Color.Transparent
-    night->Color(0x68041442)
-    (code?:0)>=95->Color(0x66523875)
-    code in listOf(45,48,71,73,75,77,85,86)->Color(0x5587A5BE)
-    (code?:0)>=51->Color(0x55306492)
-    now.hour in listOf(6,7,18,19,20)->Color(0x45FF813B)
-    else->Color.Transparent
- }
  CompositionLocalProvider(localScene provides s,LocalContentColor provides white){
  Box(Modifier.fillMaxSize().background(s.base).testTag("scene-${s.number}")){
-    Box(Modifier.fillMaxWidth().height(306.dp)){
-        val vertical=id=="camara"||id=="padrao"
-        val frame=if(vertical)Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(.65f) else Modifier.fillMaxSize()
-        if(photo!=null)Image(photo,null,frame.testTag("photo-$id"),contentScale=ContentScale.Crop,alignment=BiasAlignment(s.focus,if(vertical)-1f else .3f))
-        val tint=when(id){
-            "dragao","ribeira","camara"->Color(0x60004DFD)
-            "ponte","clerigos","padrao"->Color(0x55F47814)
-            "palmela","nacoes"->Color(0x55870EB9)
-            else->s.glow.copy(alpha=.18f)
-        }
-        Box(Modifier.fillMaxSize().background(tint).background(sky)
-            .background(Brush.horizontalGradient(0f to s.base.copy(alpha=.97f),.35f to s.base.copy(alpha=if(vertical)1f else .65f),.64f to s.base.copy(alpha=.11f),1f to Color.Transparent))
-            .background(Brush.verticalGradient(0f to s.base.copy(alpha=.73f),.31f to Color.Transparent,.67f to s.base.copy(alpha=.02f),1f to s.base)))
-    }
+    Landscape(id,photo,adaptive,code,night,now.hour)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=13.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Column(Modifier.fillMaxWidth().padding(horizontal=5.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                var expanded by remember{mutableStateOf(false)}
-                Box(Modifier.weight(1f)){
-                    Row(Modifier.testTag("location-dropdown").clickable{expanded=true}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                        Symbol("pin",Modifier.size(20.dp))
-                        Text(p.name,Modifier.weight(1f,false).padding(horizontal=4.dp),fontSize=22.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Symbol("chevron",Modifier.size(18.dp))
-                    }
-                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},containerColor=s.base){
-                        repeat(count){j->
-                            val place=places.getOrNull(j)
-                            DropdownMenuItem(modifier=Modifier.testTag("location-option-$j"),text={
-                                Column{Text(if(place==null||place.gps)"GPS · Localização atual" else place.name,color=white)
-                                if(place!=null&&!place.gps)Text(place.reference,color=mist,fontSize=11.sp)}
-                            },onClick={expanded=false;select(j)})
-                        }
-                    }
-                }
-                IconButton(onClick=refresh){if(updating)CircularProgressIndicator(Modifier.size(19.dp),color=white,strokeWidth=2.dp) else Symbol("refresh",Modifier.size(21.dp).semantics{contentDescription="Atualizar"})}
-                IconButton(onClick=options){Symbol("more",Modifier.size(20.dp).semantics{contentDescription="Temas gráficos"})}
-            }
+            SceneHeader(s,p,places,count,select,refresh,updating,options)
             Text(now.format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM",portugal)).replaceFirstChar{it.uppercase()},color=white,fontSize=13.sp)
             Row(Modifier.fillMaxWidth().heightIn(min=145.dp),verticalAlignment=Alignment.Bottom){
                 Column(Modifier.weight(1f)){
@@ -299,4 +257,58 @@ private val localScene=compositionLocalOf{scenes.getValue("dragao")}
     }
  }
  }
+}
+
+
+@Composable internal fun Landscape(id:String,photo:ImageBitmap?,adaptive:Boolean,code:Int?,night:Boolean,hour:Int){
+ val s=scenes.getValue(id)
+ val sky=when{
+    !adaptive->Color.Transparent
+    night->Color(0x68041442)
+    (code?:0)>=95->Color(0x66523875)
+    code in listOf(45,48,71,73,75,77,85,86)->Color(0x5587A5BE)
+    (code?:0)>=51->Color(0x55306492)
+    hour in listOf(6,7,18,19,20)->Color(0x45FF813B)
+    else->Color.Transparent
+ }
+    Box(Modifier.fillMaxWidth().height(306.dp)){
+        val vertical=id=="camara"||id=="padrao"
+        val frame=if(vertical)Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(.65f) else Modifier.fillMaxSize()
+        if(photo!=null)Image(photo,null,frame.testTag("photo-$id"),contentScale=ContentScale.Crop,alignment=BiasAlignment(s.focus,if(vertical)-1f else .3f))
+        val tint=when(id){
+            "dragao","ribeira","camara"->Color(0x60004DFD)
+            "ponte","clerigos","padrao"->Color(0x55F47814)
+            "palmela","nacoes"->Color(0x55870EB9)
+            else->s.glow.copy(alpha=.18f)
+        }
+        Box(Modifier.fillMaxSize().background(tint).background(sky)
+            .background(Brush.horizontalGradient(0f to s.base.copy(alpha=.97f),.35f to s.base.copy(alpha=if(vertical)1f else .65f),.64f to s.base.copy(alpha=.11f),1f to Color.Transparent))
+            .background(Brush.verticalGradient(0f to s.base.copy(alpha=.73f),.31f to Color.Transparent,.67f to s.base.copy(alpha=.02f),1f to s.base)))
+    }
+}
+
+@Composable internal fun SceneHeader(s:Scene,p:Place?,places:List<Place>,count:Int,select:(Int)->Unit,refresh:()->Unit,
+    updating:Boolean,options:(()->Unit)?,modifier:Modifier=Modifier){
+            Row(modifier,verticalAlignment=Alignment.CenterVertically){
+                var expanded by remember{mutableStateOf(false)}
+                if(p==null)Text("BIRDS METEO",Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.Bold,color=white)
+                else Box(Modifier.weight(1f)){
+                    Row(Modifier.testTag("location-dropdown").clickable{expanded=true}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
+                        Symbol("pin",Modifier.size(20.dp))
+                        Text(p.name,Modifier.weight(1f,false).padding(horizontal=4.dp),fontSize=22.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Symbol("chevron",Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},containerColor=s.base){
+                        repeat(count){j->
+                            val place=places.getOrNull(j)
+                            DropdownMenuItem(modifier=Modifier.testTag("location-option-$j"),text={
+                                Column{Text(if(place==null||place.gps)"GPS · Localização atual" else place.name,color=white)
+                                if(place!=null&&!place.gps)Text(place.reference,color=mist,fontSize=11.sp)}
+                            },onClick={expanded=false;select(j)})
+                        }
+                    }
+                }
+                IconButton(onClick=refresh,modifier=Modifier.testTag("page-refresh").semantics{contentDescription="Atualizar"}){if(updating)CircularProgressIndicator(Modifier.testTag("page-updating").size(19.dp),color=white,strokeWidth=2.dp) else Symbol("refresh",Modifier.size(21.dp))}
+                if(options!=null)IconButton(onClick=options){Symbol("more",Modifier.size(20.dp).semantics{contentDescription="Temas gráficos"})}
+            }
 }
