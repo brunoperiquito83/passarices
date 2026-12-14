@@ -43,6 +43,7 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     val prefs=remember{ctx.getSharedPreferences("appearance",android.content.Context.MODE_PRIVATE)}
     var mode by remember{mutableStateOf(prefs.getString("theme","system")?:"system")}
     var hidden by remember{mutableStateOf(prefs.getStringSet("hiddenCards",emptySet())?.toSet()?:emptySet())}
+    var usAqi by remember{mutableStateOf(prefs.getBoolean("usAqi",false))}
     var units by remember{mutableStateOf(listOf("wind","pressure","rain","distance").associateWith{prefs.getString("unit_$it","")?:""})}
     var fahrenheit by remember{mutableStateOf(prefs.getBoolean("fahrenheit",false))}
     var home by remember{mutableStateOf(readHome(prefs))}
@@ -73,14 +74,14 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     }
     LaunchedEffect(count){if(pager.currentPage>=count&&count>0)pager.scrollToPage(count-1)}
     MaterialTheme(colorScheme=scheme){
-        CompositionLocalProvider(LocalLightWeather provides light,LocalHome provides home,LocalLandmark provides themes,LocalFahrenheit provides fahrenheit,LocalUnits provides units){
+        CompositionLocalProvider(LocalLightWeather provides light,LocalHome provides home,LocalLandmark provides themes,LocalFahrenheit provides fahrenheit,LocalUnits provides units,LocalUsAqi provides usAqi){
         Scaffold(containerColor=bg,modifier=Modifier.safeDrawingPadding(),topBar={Column{Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("BIRDS METEO",fontSize=15.sp,fontWeight=FontWeight.Bold,color=accent,modifier=Modifier.weight(1f));TextButton(onClick={s.refresh(true)}){Text(if(s.updating)"A atualizar" else "Atualizar")}}
                 if(tab in 0..2||tab==5||tab==6) LocationDropdown(list,count,pager.currentPage){i->scope.launch{pager.scrollToPage(i)}}
             }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7,8,9)),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
             Box(Modifier.fillMaxSize().padding(pad)) { when(tab){
                 0->Column{HorizontalPager(state=pager,modifier=Modifier.weight(1f),key={i->list.getOrNull(i)?.id?:"gps_pending"}){i->val p=list.getOrNull(i);if(p==null){Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("Localização atual",fontSize=24.sp);Text(s.gpsMessage,color=subtle);Button(onClick=locate){Text("Obter localização GPS")}}}else{PullToRefreshBox(isRefreshing=s.updating,onRefresh={s.refresh(true)},modifier=Modifier.fillMaxSize()){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(p,s.data[p.id],s.warnings,s,locate)}}}}}
                 5->if(place!=null)Column{TextButton(onClick={tab=2},modifier=Modifier.align(Alignment.End)){Text("Comparar modelos")};Box(Modifier.weight(1f)){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(place,s.data[place.id],s.warnings,s,locate,details=true)}}}else GpsPending(s,locate)
-                9->UnitSettings(fahrenheit,{fahrenheit=it;prefs.edit().putBoolean("fahrenheit",it).apply()},units){key,value->units=units+(key to value);prefs.edit().putString("unit_$key",value).apply()}
+                9->UnitSettings(usAqi,{usAqi=it;prefs.edit().putBoolean("usAqi",it).apply()},fahrenheit,{fahrenheit=it;prefs.edit().putBoolean("fahrenheit",it).apply()},units){key,value->units=units+(key to value);prefs.edit().putString("unit_$key",value).apply()}
                 8->ThemeSettings(themes,saveThemes)
                 7->HomeSettings(home,saveHome)
                 6->if(place!=null)AirPage(place,s.data[place.id])else GpsPending(s,locate)
@@ -120,7 +121,7 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
         if(!details){
         val home=LocalHome.current
         home.order.filterNot{it in home.hidden}.forEach{card->when(card){
-        "air"->Section("Qualidade do ar"){Line("AQI europeu",displayValue(ah.at("european_aqi",ai)))}
+        "air"->Section("Qualidade do ar"){Line(if(LocalUsAqi.current)"AQI americano" else "AQI europeu",displayValue(ah.at(if(LocalUsAqi.current)"us_aqi" else "european_aqi",ai)))}
         "wind"->Section("Vento"){Line("Velocidade",displayValue(c.number("wind_speed_10m")?:h.at("wind_speed_10m",i),"km/h"));Line("Direção",(c.number("wind_direction_10m")?:h.at("wind_direction_10m",i))?.let{direction(it)}?:"—")}
         "hourly"->{        Section("Próximas ${home.hours} horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+home.hours,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível") else {Trend(indices.map{h.at("temperature_2m",it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.width(77.dp)){Text(h.strAt("time",j)?.replace('T',' ')?.takeLast(5)?:"—",color=subtle,fontSize=12.sp);Text(displayTemperature(h.at("temperature_2m",j)),fontSize=20.sp);Text(describeWeather(h.at("weather_code",j)?.toInt()),fontSize=10.sp,minLines=2);Text(displayValue(h.at("precipitation_probability",j),"%"),color=accent,fontSize=12.sp);Text(displayValue(h.at("wind_speed_10m",j),"km/h"),fontSize=11.sp)}}}}}
 }
@@ -240,12 +241,12 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
 }
 
 @Composable private fun AirPage(p:Place,d:LocalData?){
- val a=d?.air?.obj();val h=a?.optJSONObject("hourly");val i=a.hourIndex();val aqi=h.at("european_aqi",i)
+ val a=d?.air?.obj();val h=a?.optJSONObject("hourly");val i=a.hourIndex();val us=LocalUsAqi.current;val key=if(us)"us_aqi" else "european_aqi";val aqi=h.at(key,i)
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  Text(p.name,fontSize=26.sp,fontWeight=FontWeight.Bold)
- Section("Qualidade do ar"){Text(displayValue(aqi),fontSize=52.sp);Text(when{aqi==null->"Indisponível";aqi<=20->"Boa";aqi<=40->"Razoável";aqi<=60->"Moderada";aqi<=80->"Fraca";aqi<=100->"Muito fraca";else->"Extremamente fraca"});Source(d?.air,"CAMS / Open-Meteo")}
+ Section("Qualidade do ar"){Text(displayValue(aqi),fontSize=52.sp);Text(if(us)when{aqi==null->"Indisponível";aqi<=50->"Boa";aqi<=100->"Moderada";aqi<=150->"Insalubre para grupos sensíveis";aqi<=200->"Insalubre";aqi<=300->"Muito insalubre";else->"Perigosa"}else when{aqi==null->"Indisponível";aqi<=20->"Boa";aqi<=40->"Razoável";aqi<=60->"Moderada";aqi<=80->"Fraca";aqi<=100->"Muito fraca";else->"Extremamente fraca"});Source(d?.air,"CAMS / Open-Meteo")}
  Section("Poluentes e pólen"){WeatherSpec.air.forEach{f->Line(f.label,displayValue(h.at(f.key,i),f.unit))};Text("Pólen pode estar indisponível fora da época.",color=subtle,fontSize=11.sp)}
- Section("Evolução nas próximas 24 horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+24,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível")else{Trend(indices.map{h.at("european_aqi",it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column{Text(h.strAt("time",j)?.takeLast(5)?:"—");Text(displayValue(h.at("european_aqi",j)),color=accent)}}}}}
+ Section("Evolução nas próximas 24 horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+24,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível")else{Trend(indices.map{h.at(key,it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column{Text(h.strAt("time",j)?.takeLast(5)?:"—");Text(displayValue(h.at(key,j)),color=accent)}}}}}
  }
 }
 
@@ -284,6 +285,7 @@ private fun writeThemes(p:android.content.SharedPreferences,v:ThemeOptions){p.ed
 }
 
 
+private val LocalUsAqi=compositionLocalOf{false}
 private val LocalFahrenheit=compositionLocalOf{false}
 private val LocalUnits=compositionLocalOf<Map<String,String>>{emptyMap()}
 @Composable private fun displayTemperature(value:Double?):String = displayValue(value,"°C")
@@ -312,9 +314,10 @@ private val LocalUnits=compositionLocalOf<Map<String,String>>{emptyMap()}
  }}
  return formatValue(converted,target)
 }
-@Composable private fun UnitSettings(f:Boolean,save:(Boolean)->Unit,units:Map<String,String>,set:(String,String)->Unit){
+@Composable private fun UnitSettings(us:Boolean,setUs:(Boolean)->Unit,f:Boolean,save:(Boolean)->Unit,units:Map<String,String>,set:(String,String)->Unit){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  Text("Unidades meteorológicas",fontSize=26.sp)
+ Section("Qualidade do ar"){listOf(false to "AQI europeu",true to "AQI americano").forEach{(v,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=us==v,onClick={setUs(v)});Text(label)}}}
  Section("Temperatura"){listOf(false to "Celsius (°C)",true to "Fahrenheit (°F)").forEach{(v,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=f==v,onClick={save(v)});Text(label)}}}
  listOf(Triple("wind","Vento",listOf("km/h","m/s","kn","mph")),Triple("pressure","Pressão",listOf("hPa","mbar","mmHg","inHg")),Triple("rain","Precipitação",listOf("mm","in")),Triple("distance","Distância e visibilidade",listOf("km","mi"))).forEach{(key,title,choices)->Section(title){choices.forEach{v->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=units[key].orEmpty().ifEmpty{choices.first()}==v,onClick={set(key,v)});Text(v)}}}}
  }
