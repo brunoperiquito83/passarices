@@ -43,6 +43,8 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     val prefs=remember{ctx.getSharedPreferences("appearance",android.content.Context.MODE_PRIVATE)}
     var mode by remember{mutableStateOf(prefs.getString("theme","system")?:"system")}
     var hidden by remember{mutableStateOf(prefs.getStringSet("hiddenCards",emptySet())?.toSet()?:emptySet())}
+    var home by remember{mutableStateOf(readHome(prefs))}
+    val saveHome:(HomeOptions)->Unit={v->home=v;writeHome(prefs,v)}
     val systemDark=isSystemInDarkTheme()
     val light=mode=="light" || ((mode=="system"||mode=="dynamic")&&!systemDark)
     val scheme=when{
@@ -52,18 +54,19 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     }
     LaunchedEffect(count){if(pager.currentPage>=count&&count>0)pager.scrollToPage(count-1)}
     MaterialTheme(colorScheme=scheme){
-        CompositionLocalProvider(LocalLightWeather provides light){
+        CompositionLocalProvider(LocalLightWeather provides light,LocalHome provides home){
         Scaffold(containerColor=bg,modifier=Modifier.safeDrawingPadding(),topBar={Column{Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("BIRDS METEO",fontSize=15.sp,fontWeight=FontWeight.Bold,color=accent,modifier=Modifier.weight(1f));TextButton(onClick={s.refresh(true)}){Text(if(s.updating)"A atualizar" else "Atualizar")}}
                 if(tab in 0..2||tab==5||tab==6) LocationDropdown(list,count,pager.currentPage){i->scope.launch{pager.scrollToPage(i)}}
-            }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab==3),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
+            }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7)),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
             Box(Modifier.fillMaxSize().padding(pad)) { when(tab){
                 0->Column{HorizontalPager(state=pager,modifier=Modifier.weight(1f),key={i->list.getOrNull(i)?.id?:"gps_pending"}){i->val p=list.getOrNull(i);if(p==null){Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("Localização atual",fontSize=24.sp);Text(s.gpsMessage,color=subtle);Button(onClick=locate){Text("Obter localização GPS")}}}else{PullToRefreshBox(isRefreshing=s.updating,onRefresh={s.refresh(true)},modifier=Modifier.fillMaxSize()){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(p,s.data[p.id],s.warnings,s,locate)}}}}}
                 5->if(place!=null)Column{TextButton(onClick={tab=2},modifier=Modifier.align(Alignment.End)){Text("Comparar modelos")};Box(Modifier.weight(1f)){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(place,s.data[place.id],s.warnings,s,locate,details=true)}}}else GpsPending(s,locate)
+                7->HomeSettings(home,saveHome)
                 6->if(place!=null)AirPage(place,s.data[place.id])else GpsPending(s,locate)
                 1->if(place!=null)MapPage(place,s)else GpsPending(s,locate)
                 2->if(place!=null)ComparePage(list,place,s)else GpsPending(s,locate)
                 3->PlacesPage(s,locate){id->tab=0;scope.launch{pager.scrollToPage(s.all.indexOfFirst{it.id==id}.coerceAtLeast(0))}}
-                4->Column{TextButton(onClick={tab=3},modifier=Modifier.align(Alignment.End)){Text("Gerir localidades")};Box(Modifier.weight(1f)){OptionsPage(s,requestNotifications,mode,{mode=it;prefs.edit().putString("theme",it).apply()},hidden,{hidden=it;prefs.edit().putStringSet("hiddenCards",it).apply()})}}
+                4->Column{TextButton(onClick={tab=3},modifier=Modifier.align(Alignment.End)){Text("Gerir localidades")};TextButton(onClick={tab=7},modifier=Modifier.align(Alignment.End)){Text("Personalizar página inicial")};Box(Modifier.weight(1f)){OptionsPage(s,requestNotifications,mode,{mode=it;prefs.edit().putString("theme",it).apply()},hidden,{hidden=it;prefs.edit().putStringSet("hiddenCards",it).apply()})}}
             }}
         }
         }
@@ -85,14 +88,21 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(gradient)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally){WeatherAtmosphere(code,c.number("is_day")?.let{it==1.0});Text(p.name,fontSize=29.sp,fontWeight=FontWeight.Medium);Text(p.reference,color=subtle,fontSize=13.sp);if(p.gps)TextButton(onClick=locate){Text("Atualizar posição")};Text(formatValue(c.number("temperature_2m"),"°"),fontSize=76.sp,fontWeight=FontWeight.Light);Text(describeWeather(code),fontSize=19.sp);Text("Sensação ${formatValue(c.number("apparent_temperature"),"°")}  ·  Máx ${formatValue(day.at("temperature_2m_max",0),"°")}  ·  Mín ${formatValue(day.at("temperature_2m_min",0),"°")}",fontSize=13.sp);Spacer(Modifier.height(7.dp));Source(d?.weather,"Open-Meteo · modelo, não medição")}
         if(!details){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(14.dp)){Text("Qualidade do ar",color=subtle,fontSize=12.sp);Text(formatValue(ah.at("european_aqi",ai)),fontSize=26.sp);Text("AQI europeu",fontSize=12.sp)}}
-            Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(14.dp)){Text("Vento",color=subtle,fontSize=12.sp);Text(formatValue(c.number("wind_speed_10m")?:h.at("wind_speed_10m",i),"km/h"),fontSize=23.sp);Text((c.number("wind_direction_10m")?:h.at("wind_direction_10m",i))?.let{direction(it)}?:"—",fontSize=12.sp)}}
-        }
-        Section("Próximas 24 horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+24,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível") else {Trend(indices.map{h.at("temperature_2m",it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.width(77.dp)){Text(h.strAt("time",j)?.replace('T',' ')?.takeLast(5)?:"—",color=subtle,fontSize=12.sp);Text(formatValue(h.at("temperature_2m",j),"°"),fontSize=20.sp);Text(describeWeather(h.at("weather_code",j)?.toInt()),fontSize=10.sp,minLines=2);Text(formatValue(h.at("precipitation_probability",j),"%"),color=accent,fontSize=12.sp);Text(formatValue(h.at("wind_speed_10m",j),"km/h"),fontSize=11.sp)}}}}}
-        Section("Próximos 7 dias"){val dates=day.times().take(7);if(dates.isEmpty())Text("Sem previsão disponível");dates.forEachIndexed{j,date->val label=runCatching{LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE dd/MM",pt))}.getOrDefault(date);Line(label,"${formatValue(day.at("temperature_2m_min",j),"°")} / ${formatValue(day.at("temperature_2m_max",j),"°")} · ${formatValue(day.at("precipitation_probability_max",j),"%")}");Text("${describeWeather(day.at("weather_code",j)?.toInt())} · ${formatValue(day.at("precipitation_sum",j),"mm")} · Rajadas ${formatValue(day.at("wind_gusts_10m_max",j),"km/h")}",color=subtle,fontSize=11.sp);if(j<dates.lastIndex)HorizontalDivider(color=Color.White.copy(alpha=.08f))}}
+        val home=LocalHome.current
+        home.order.filterNot{it in home.hidden}.forEach{card->when(card){
+        "air"->Section("Qualidade do ar"){Line("AQI europeu",formatValue(ah.at("european_aqi",ai)))}
+        "wind"->Section("Vento"){Line("Velocidade",formatValue(c.number("wind_speed_10m")?:h.at("wind_speed_10m",i),"km/h"));Line("Direção",(c.number("wind_direction_10m")?:h.at("wind_direction_10m",i))?.let{direction(it)}?:"—")}
+        "hourly"->{        Section("Próximas ${home.hours} horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+home.hours,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível") else {Trend(indices.map{h.at("temperature_2m",it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.width(77.dp)){Text(h.strAt("time",j)?.replace('T',' ')?.takeLast(5)?:"—",color=subtle,fontSize=12.sp);Text(formatValue(h.at("temperature_2m",j),"°"),fontSize=20.sp);Text(describeWeather(h.at("weather_code",j)?.toInt()),fontSize=10.sp,minLines=2);Text(formatValue(h.at("precipitation_probability",j),"%"),color=accent,fontSize=12.sp);Text(formatValue(h.at("wind_speed_10m",j),"km/h"),fontSize=11.sp)}}}}}
+}
+        "daily"->{        Section("Próximos ${home.days} dias"){val dates=day.times().take(home.days);if(dates.isEmpty())Text("Sem previsão disponível");dates.forEachIndexed{j,date->val label=runCatching{LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE dd/MM",pt))}.getOrDefault(date);Line(label,"${formatValue(day.at("temperature_2m_min",j),"°")} / ${formatValue(day.at("temperature_2m_max",j),"°")} · ${formatValue(day.at("precipitation_probability_max",j),"%")}");Text("${describeWeather(day.at("weather_code",j)?.toInt())} · ${formatValue(day.at("precipitation_sum",j),"mm")} · Rajadas ${formatValue(day.at("wind_gusts_10m_max",j),"km/h")}",color=subtle,fontSize=11.sp);if(j<dates.lastIndex)HorizontalDivider(color=Color.White.copy(alpha=.08f))}}
 
-        Alerts(p,warn)
+}
+        "rain"->Section("Precipitação"){Line("Probabilidade",formatValue(h.at("precipitation_probability",i),"%"))}
+        "humidity"->Section("Humidade"){Line("Humidade relativa",formatValue(c.number("relative_humidity_2m")?:h.at("relative_humidity_2m",i),"%"))}
+        "uv"->Section("Índice UV"){Line("Atual",formatValue(h.at("uv_index",i)))}
+        "sun"->Section("Sol"){Line("Nascer",day.strAt("sunrise",0)?.takeLast(5)?:"—");Line("Pôr",day.strAt("sunset",0)?.takeLast(5)?:"—")}
+        "alerts"->Alerts(p,warn)
+        }}
         }else{
         Alerts(p,warn)
         AlternativeForecast(p,s,c.number("temperature_2m")==null||d?.weather?.error!=null)
@@ -206,5 +216,23 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
  Section("Qualidade do ar"){Text(formatValue(aqi),fontSize=52.sp);Text(when{aqi==null->"Indisponível";aqi<=20->"Boa";aqi<=40->"Razoável";aqi<=60->"Moderada";aqi<=80->"Fraca";aqi<=100->"Muito fraca";else->"Extremamente fraca"});Source(d?.air,"CAMS / Open-Meteo")}
  Section("Poluentes e pólen"){WeatherSpec.air.forEach{f->Line(f.label,formatValue(h.at(f.key,i),f.unit))};Text("Pólen pode estar indisponível fora da época.",color=subtle,fontSize=11.sp)}
  Section("Evolução nas próximas 24 horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+24,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível")else{Trend(indices.map{h.at("european_aqi",it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column{Text(h.strAt("time",j)?.takeLast(5)?:"—");Text(formatValue(h.at("european_aqi",j)),color=accent)}}}}}
+ }
+}
+
+private val homeLabels=linkedMapOf("air" to "Qualidade do ar","wind" to "Vento","hourly" to "Previsão horária","daily" to "Previsão diária","rain" to "Precipitação","humidity" to "Humidade","uv" to "Índice UV","sun" to "Nascer e pôr do Sol","alerts" to "Avisos oficiais")
+private data class HomeOptions(val order:List<String> = homeLabels.keys.toList(),val hidden:Set<String> = emptySet(),val hours:Int=24,val days:Int=7)
+private val LocalHome=compositionLocalOf{HomeOptions()}
+private fun readHome(p:android.content.SharedPreferences):HomeOptions{
+ val order=p.getString("homeOrder","").orEmpty().split(",").filter{it in homeLabels}.distinct()
+ return HomeOptions(order+(homeLabels.keys-order.toSet()),p.getStringSet("homeHidden",emptySet())?.toSet()?:emptySet(),p.getInt("homeHours",24).takeIf{it in listOf(12,24,48,72)}?:24,p.getInt("homeDays",7).takeIf{it in listOf(5,7,10,14,16)}?:7)
+}
+private fun writeHome(p:android.content.SharedPreferences,v:HomeOptions){p.edit().putString("homeOrder",v.order.joinToString(",")).putStringSet("homeHidden",v.hidden).putInt("homeHours",v.hours).putInt("homeDays",v.days).apply()}
+@Composable private fun HomeSettings(v:HomeOptions,save:(HomeOptions)->Unit){
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Text("Personalizar início",fontSize=26.sp)
+ Section("Cartões e ordem"){v.order.forEachIndexed{i,id->Row(verticalAlignment=Alignment.CenterVertically){Text(homeLabels[id]?:id,modifier=Modifier.weight(1f));TextButton(enabled=i>0,onClick={val o=v.order.toMutableList();o.add(i-1,o.removeAt(i));save(v.copy(order=o))}){Text("↑")};TextButton(enabled=i<v.order.lastIndex,onClick={val o=v.order.toMutableList();o.add(i+1,o.removeAt(i));save(v.copy(order=o))}){Text("↓")};Switch(checked=id !in v.hidden,onCheckedChange={save(v.copy(hidden=if(it)v.hidden-id else v.hidden+id))})}}}
+ Section("Previsão horária"){listOf(12,24,48,72).forEach{n->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.hours==n,onClick={save(v.copy(hours=n))});Text("$n horas")}}}
+ Section("Previsão diária"){listOf(5,7,10,14,16).forEach{n->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=v.days==n,onClick={save(v.copy(days=n))});Text("$n dias")}};Text("Limitada aos dados disponíveis na fonte.",color=subtle,fontSize=12.sp)}
+ Button(onClick={save(HomeOptions())}){Text("Restaurar configuração inicial")}
  }
 }
