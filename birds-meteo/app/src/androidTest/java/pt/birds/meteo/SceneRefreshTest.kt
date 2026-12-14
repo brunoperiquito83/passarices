@@ -55,6 +55,8 @@ class SceneRefreshTest{
             rule.activityRule.scenario.recreate()
             show(0,"palmela")
             rule.onNodeWithTag("page-refresh").performClick()
+            rule.waitUntil(60000){rule.onAllNodesWithTag("page-updating").fetchSemanticsNodes().isEmpty()}
+            rule.mainClock.advanceTimeBy(600)
             capture(0,"dragao")
             for(page in listOf(5,6,1,4)){
                 nav(page)
