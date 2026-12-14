@@ -66,8 +66,10 @@ class SceneRefreshTest{
                     capture(2,"dragao")
                 }
             }
-            for((page,label) in listOf(3 to "Gerir localidades",7 to "Personalizar página inicial",8 to "Temas gráficos",9 to "Unidades meteorológicas",10 to "Diagnóstico")){
-                nav(4)
+
+            for((page,label) in listOf(3 to "Gerir localidades",7 to "Personalizar página inicial",8 to "Temas gráficos",9 to "Unidades meteorológicas",11 to "Notificações",12 to "Atualização e bateria",13 to "Widgets",14 to "Aspeto e cartões",15 to "Cópia de segurança",16 to "Sobre a aplicação",10 to "Diagnóstico")){
+                if(page!=3)rule.onNodeWithTag("page-back").performClick()
+                show(4,"dragao")
                 rule.onNodeWithText(label).performScrollTo().performClick()
                 capture(page,"dragao")
             }

@@ -27,6 +27,8 @@ class AndroidSmokeTest {
         rule.onNodeWithText("Vale de Touros", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Opções", useUnmergedTree = true).performClick()
         rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Atualização e bateria",useUnmergedTree=true).performScrollTo().performClick()
+        rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithText("Atualizar todas", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Ar", useUnmergedTree = true).performClick()
         rule.mainClock.advanceTimeBy(1000)

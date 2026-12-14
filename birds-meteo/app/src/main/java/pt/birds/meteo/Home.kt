@@ -109,7 +109,7 @@ internal val localScene=compositionLocalOf{scenes.getValue("dragao")}
  val s=scenes.getValue(id)
  Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(lerp(s.base,s.glass,.32f),s.base))).padding(horizontal=5.dp,vertical=5.dp)){
     for((i,label) in listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções")){
-        val active=tab==i||(i==5&&tab==2)||(i==4&&tab in listOf(3,7,8,9,10))
+        val active=tab==i||(i==5&&tab==2)||(i==4&&tab in settingNames)
         Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).then(if(preview)Modifier else Modifier.testTag("nav-$i").clickable{change(i)}),contentAlignment=Alignment.Center){
             Column(Modifier.fillMaxWidth().then(if(active)Modifier.background(Brush.verticalGradient(listOf(s.glow.copy(alpha=.85f),s.glass))) else Modifier).padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Symbol(label,Modifier.size(22.dp))
