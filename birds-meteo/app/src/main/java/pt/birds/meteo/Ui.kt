@@ -54,15 +54,16 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
     MaterialTheme(colorScheme=scheme){
         CompositionLocalProvider(LocalLightWeather provides light){
         Scaffold(containerColor=bg,modifier=Modifier.safeDrawingPadding(),topBar={Column{Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("BIRDS METEO",fontSize=15.sp,fontWeight=FontWeight.Bold,color=accent,modifier=Modifier.weight(1f));TextButton(onClick={s.refresh(true)}){Text(if(s.updating)"A atualizar" else "Atualizar")}}
-                if(tab in 0..2||tab==5) LocationDropdown(list,count,pager.currentPage){i->scope.launch{pager.scrollToPage(i)}}
-            }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf("Início","Mapas","Comparar","Locais","Opções","Detalhes").forEachIndexed{i,t->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("◉","▧","≋","⌖","⚙","☷")[i],fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
+                if(tab in 0..2||tab==5||tab==6) LocationDropdown(list,count,pager.currentPage){i->scope.launch{pager.scrollToPage(i)}}
+            }},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceVariant){listOf(0 to "Início",5 to "Detalhes",6 to "Ar",1 to "Mapas",4 to "Opções").forEach{(i,t)->NavigationBarItem(selected=tab==i||(i==5&&tab==2)||(i==4&&tab==3),onClick={tab=i},icon={Text(when(i){0->"◉";5->"☷";6->"≋";1->"▧";else->"⚙"},fontSize=20.sp)},label={Text(t,fontSize=10.sp)})}}}){pad->
             Box(Modifier.fillMaxSize().padding(pad)) { when(tab){
                 0->Column{HorizontalPager(state=pager,modifier=Modifier.weight(1f),key={i->list.getOrNull(i)?.id?:"gps_pending"}){i->val p=list.getOrNull(i);if(p==null){Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text("Localização atual",fontSize=24.sp);Text(s.gpsMessage,color=subtle);Button(onClick=locate){Text("Obter localização GPS")}}}else{PullToRefreshBox(isRefreshing=s.updating,onRefresh={s.refresh(true)},modifier=Modifier.fillMaxSize()){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(p,s.data[p.id],s.warnings,s,locate)}}}}}
-                5->if(place!=null)CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(place,s.data[place.id],s.warnings,s,locate,details=true)}else GpsPending(s,locate)
+                5->if(place!=null)Column{TextButton(onClick={tab=2},modifier=Modifier.align(Alignment.End)){Text("Comparar modelos")};Box(Modifier.weight(1f)){CompositionLocalProvider(LocalHiddenCards provides hidden){WeatherPage(place,s.data[place.id],s.warnings,s,locate,details=true)}}}else GpsPending(s,locate)
+                6->if(place!=null)AirPage(place,s.data[place.id])else GpsPending(s,locate)
                 1->if(place!=null)MapPage(place,s)else GpsPending(s,locate)
                 2->if(place!=null)ComparePage(list,place,s)else GpsPending(s,locate)
                 3->PlacesPage(s,locate){id->tab=0;scope.launch{pager.scrollToPage(s.all.indexOfFirst{it.id==id}.coerceAtLeast(0))}}
-                4->OptionsPage(s,requestNotifications,mode,{mode=it;prefs.edit().putString("theme",it).apply()},hidden,{hidden=it;prefs.edit().putStringSet("hiddenCards",it).apply()})
+                4->Column{TextButton(onClick={tab=3},modifier=Modifier.align(Alignment.End)){Text("Gerir localidades")};Box(Modifier.weight(1f)){OptionsPage(s,requestNotifications,mode,{mode=it;prefs.edit().putString("theme",it).apply()},hidden,{hidden=it;prefs.edit().putStringSet("hiddenCards",it).apply()})}}
             }}
         }
         }
@@ -196,4 +197,14 @@ private fun stamp(p:Packet?)=p?.saved?.takeIf{it>0}?.let{Instant.ofEpochMilli(it
         Text("Adicionar Birds Meteo a partir do seletor de widgets do ecrã inicial. Mostra a localidade principal; redimensionável, com mais informação quando há espaço.")
         Text("Atualizado pela aplicação e pelas tarefas de segundo plano. Sem dados recentes, indica a antiguidade.",color=subtle,fontSize=12.sp)
     }
+}
+
+@Composable private fun AirPage(p:Place,d:LocalData?){
+ val a=d?.air?.obj();val h=a?.optJSONObject("hourly");val i=a.hourIndex();val aqi=h.at("european_aqi",i)
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Text(p.name,fontSize=26.sp,fontWeight=FontWeight.Bold)
+ Section("Qualidade do ar"){Text(formatValue(aqi),fontSize=52.sp);Text(when{aqi==null->"Indisponível";aqi<=20->"Boa";aqi<=40->"Razoável";aqi<=60->"Moderada";aqi<=80->"Fraca";aqi<=100->"Muito fraca";else->"Extremamente fraca"});Source(d?.air,"CAMS / Open-Meteo")}
+ Section("Poluentes e pólen"){WeatherSpec.air.forEach{f->Line(f.label,formatValue(h.at(f.key,i),f.unit))};Text("Pólen pode estar indisponível fora da época.",color=subtle,fontSize=11.sp)}
+ Section("Evolução nas próximas 24 horas"){val indices=(i.coerceAtLeast(0) until minOf(i.coerceAtLeast(0)+24,h.times().size)).toList();if(indices.isEmpty())Text("Sem previsão disponível")else{Trend(indices.map{h.at("european_aqi",it)});LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)){items(indices){j->Column{Text(h.strAt("time",j)?.takeLast(5)?:"—");Text(formatValue(h.at("european_aqi",j)),color=accent)}}}}}
+ }
 }
